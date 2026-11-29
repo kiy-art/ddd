@@ -1,0 +1,202 @@
+diff --git a/frontend/proxy.ts b/frontend/proxy.ts
+new file mode 100644
+index 0000000..c97670d
+--- /dev/null
++++ b/frontend/proxy.ts
+@@ -0,0 +1,30 @@
++import { NextResponse, type NextRequest } from "next/server";
++
++import { createSlugGate } from "@/lib/slugGate";
++
++// 存在しない商品URLを本物の 404 にする(ソフト404の解消)。理由と方針は lib/slugGate.ts。
++// 実在する商品・確認できなかった場合は何もせずそのまま通す(読み込み表示も今までどおり)。
++const gate = createSlugGate({ apiUrl: process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000" });
++
++export async function proxy(request: NextRequest) {
++  const raw = request.nextUrl.pathname.slice("/products/".length);
++  let slug = raw;
++  try {
++    slug = decodeURIComponent(raw);
++  } catch {
++    // 壊れたエンコードはそのまま扱う
++  }
++  if (!slug) return NextResponse.next();
++
++  const verdict = await gate.check(slug);
++  if (verdict === "missing") {
++    // どのルートにも当たらないパスへ書き換えると、/zzz-page と同じ 404 の応答になる。
++    return NextResponse.rewrite(new URL("/not-found-gate", request.url));
++  }
++  return NextResponse.next();
++}
++
++// /products/<slug> の1階層だけ(/products/<slug>/opengraph-image などは対象外)。
++export const config = {
++  matcher: "/products/:slug",
++};
+diff --git a/frontend/lib/slugGate.ts b/frontend/lib/slugGate.ts
+new file mode 100644
+index 0000000..18c8c00
+--- /dev/null
++++ b/frontend/lib/slugGate.ts
+@@ -0,0 +1,63 @@
++// 存在しない /products/<slug> を、読み込み表示(app/loading.tsx のストリーミング)が
++// 始まる前に 404 にするための判定。proxy.ts から使う。
++//
++// 背景: Next.js は応答の配信を始めたあとに page.tsx が notFound() を投げても、
++// HTTPステータスを変えられない(200 + noindex になる)。ステータスを 404 にするには、
++// 配信開始より前に存在判定をする必要がある。ここでは backend の商品API
++// (/api/products/{slug}。公開ページと同じく審査待ちは 404)を proxy から先に1回確かめる。
++//
++// 方針: 確実に「無い」(backend が 404)と分かったときだけ 404 にする。
++// タイムアウト・通信失敗・5xx は「分からない」=そのまま通す(今までと同じ動き。誤って
++// 実在ページを 404 にしない)。実在と確認できた slug は一定時間覚えて、再確認を省く。
++// (sitemap用の /api/sitemap/products は buy_score=insufficient_data を除くため、
++//  存在判定には使えない。公開ページはそれらも表示する。)
++
++export type SlugVerdict = "exists" | "missing" | "unknown";
++
++export const GATE_TIMEOUT_MS = 1200;
++export const EXISTS_TTL_MS = 10 * 60 * 1000;
++export const MAX_REMEMBERED = 5000;
++
++export type Fetcher = (url: string, init: { signal: AbortSignal }) => Promise<{ status: number }>;
++
++export function verdictFromStatus(status: number | null): SlugVerdict {
++  if (status === 200) return "exists";
++  if (status === 404) return "missing";
++  return "unknown";
++}
++
++export function createSlugGate(options: {
++  apiUrl: string;
++  fetcher?: Fetcher;
++  now?: () => number;
++  timeoutMs?: number;
++}) {
++  const fetcher: Fetcher = options.fetcher ?? ((url, init) => fetch(url, { ...init, cache: "no-store" }));
++  const now = options.now ?? Date.now;
++  const timeoutMs = options.timeoutMs ?? GATE_TIMEOUT_MS;
++  const remembered = new Map<string, number>(); // slug -> 実在を確認した時刻
++
++  async function check(slug: string): Promise<SlugVerdict> {
++    const seenAt = remembered.get(slug);
++    if (seenAt !== undefined && now() - seenAt < EXISTS_TTL_MS) return "exists";
++    let status: number | null = null;
++    try {
++      const res = await fetcher(`${options.apiUrl}/api/products/${encodeURIComponent(slug)}`, {
++        signal: AbortSignal.timeout(timeoutMs),
++      });
++      status = res.status;
++    } catch {
++      status = null; // タイムアウト・通信失敗 = 分からない
++    }
++    const verdict = verdictFromStatus(status);
++    if (verdict === "exists") {
++      if (remembered.size >= MAX_REMEMBERED) remembered.clear();
++      remembered.set(slug, now());
++    } else {
++      remembered.delete(slug);
++    }
++    return verdict;
++  }
++
++  return { check, rememberedCount: () => remembered.size };
++}
+diff --git a/frontend/lib/slugGate.test.mts b/frontend/lib/slugGate.test.mts
+new file mode 100644
+index 0000000..5551399
+--- /dev/null
++++ b/frontend/lib/slugGate.test.mts
+@@ -0,0 +1,91 @@
++// 存在しない商品URLの404判定(frontend/lib/slugGate.ts)の単体テスト。
++// 実行: cd frontend && node --test lib/slugGate.test.mts   (Node 22.18以上。追加パッケージ不要)
++import test from "node:test";
++import assert from "node:assert/strict";
++import { createSlugGate, verdictFromStatus, EXISTS_TTL_MS, MAX_REMEMBERED } from "./slugGate.ts";
++
++const API = "https://api.example.test";
++
++test("verdictFromStatus: 200=実在 / 404=無い / それ以外・失敗=分からない", () => {
++  assert.equal(verdictFromStatus(200), "exists");
++  assert.equal(verdictFromStatus(404), "missing");
++  assert.equal(verdictFromStatus(500), "unknown");
++  assert.equal(verdictFromStatus(503), "unknown");
++  assert.equal(verdictFromStatus(429), "unknown");
++  assert.equal(verdictFromStatus(null), "unknown");
++});
++
++test("404 のときだけ missing。slug はエンコードして /api/products/ に問い合わせる", async () => {
++  const urls: string[] = [];
++  const gate = createSlugGate({
++    apiUrl: API,
++    fetcher: async (url) => {
++      urls.push(url);
++      return { status: 404 };
++    },
++  });
++  assert.equal(await gate.check("this-does-not-exist-xyz"), "missing");
++  assert.equal(await gate.check("a/b ?x"), "missing");
++  assert.deepEqual(urls, [`${API}/api/products/this-does-not-exist-xyz`, `${API}/api/products/a%2Fb%20%3Fx`]);
++});
++
++test("通信失敗・タイムアウト・5xx は unknown(実在ページを誤って404にしない)", async () => {
++  const boom = createSlugGate({
++    apiUrl: API,
++    fetcher: async () => {
++      throw new Error("network");
++    },
++  });
++  assert.equal(await boom.check("x"), "unknown");
++  const s500 = createSlugGate({ apiUrl: API, fetcher: async () => ({ status: 500 }) });
++  assert.equal(await s500.check("x"), "unknown");
++  const slow = createSlugGate({
++    apiUrl: API,
++    timeoutMs: 20,
++    fetcher: (_url, init) =>
++      new Promise((_resolve, reject) => init.signal.addEventListener("abort", () => reject(new Error("aborted")))),
++  });
++  assert.equal(await slow.check("x"), "unknown");
++});
++
++test("実在を確認した slug は TTL の間は再確認しない。TTL後は再確認し、消えていれば missing", async () => {
++  let t = 1_000;
++  let calls = 0;
++  let status = 200;
++  const gate = createSlugGate({
++    apiUrl: API,
++    now: () => t,
++    fetcher: async () => {
++      calls += 1;
++      return { status };
++    },
++  });
++  assert.equal(await gate.check("ping-g440"), "exists");
++  assert.equal(await gate.check("ping-g440"), "exists");
++  assert.equal(calls, 1);
++  t += EXISTS_TTL_MS + 1;
++  status = 404;
++  assert.equal(await gate.check("ping-g440"), "missing");
++  assert.equal(calls, 2);
++  assert.equal(gate.rememberedCount(), 0);
++});
++
++test("unknown と missing は覚えない(毎回確かめる)", async () => {
++  let calls = 0;
++  const gate = createSlugGate({
++    apiUrl: API,
++    fetcher: async () => {
++      calls += 1;
++      return { status: 404 };
++    },
++  });
++  await gate.check("zzz");
++  await gate.check("zzz");
++  assert.equal(calls, 2);
++});
++
++test("覚える件数には上限がある", async () => {
++  const gate = createSlugGate({ apiUrl: API, fetcher: async () => ({ status: 200 }) });
++  for (let i = 0; i < MAX_REMEMBERED + 3; i += 1) await gate.check(`p${i}`);
++  assert.ok(gate.rememberedCount() <= MAX_REMEMBERED);
++});
