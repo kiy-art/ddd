@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import AiBuySignal from "@/components/AiBuySignal";
 import CtaArrow from "@/components/CtaArrow";
 import ScoreExplanation from "@/components/ScoreExplanation";
 import CompareButton from "@/components/CompareButton";
@@ -37,6 +36,7 @@ import { getLowestOffer, getShopOffers } from "@/lib/shopOffers";
 import { SHOP_MARKS, type ShopRow, buildShopBoard, formatUpdatedAt, staleLabel } from "@/lib/shopRows";
 import { SITE_URL } from "@/lib/siteUrl";
 import { displayName } from "@/lib/displayName";
+import WhenToBuy, { headlineFor } from "@/components/WhenToBuy";
 
 export const revalidate = 0;
 
@@ -180,7 +180,6 @@ export default async function ProductPage({ params }: { params: Promise<Params> 
   const lowestOffer = getLowestOffer(shopOffers);
   const comparedOffers = shopOffers.length >= 2;
   const displayPrice = lowestOffer?.price ?? product.current_price;
-  const otherOffers = shopOffers.filter((offer) => offer !== lowestOffer);
   // The history stats (30-day average, record low, previous price) are
   // Rakuten's own series - say so when a cheaper Yahoo! price is on top.
   const shopBoard = buildShopBoard(product, lastPriceUpdatedAt);
@@ -296,16 +295,16 @@ export default async function ProductPage({ params }: { params: Promise<Params> 
       </div>
 
       <div className="mx-auto max-w-7xl px-6 py-6 sm:py-16">
-        <div className="grid grid-cols-1 gap-6 sm:gap-12 lg:grid-cols-2 lg:gap-16">
+        <div className="grid grid-cols-1 gap-3 sm:gap-12 lg:grid-cols-2 lg:gap-16">
           <FadeIn className="flex flex-col gap-2">
             {/* STEP65: shorter on a phone so the price and shop button reach
                 the first screen. */}
-            <div className="relative aspect-[4/3] max-h-[240px] w-full overflow-hidden rounded-2xl border border-border bg-card sm:aspect-square sm:max-h-none">
+            <div className="relative aspect-[4/3] max-h-[130px] w-full overflow-hidden rounded-2xl border border-border bg-card sm:aspect-square sm:max-h-none">
               <SafeProductImage
                 src={product.image_url}
                 alt={product.name}
                 category={product.category}
-                className="object-contain p-5 sm:p-10"
+                className="object-contain p-2 sm:p-10"
               />
             </div>
             {imageUrl && new URL(imageUrl, SITE_URL).hostname.endsWith("rakuten.co.jp") && (
@@ -380,60 +379,64 @@ export default async function ProductPage({ params }: { params: Promise<Params> 
               </div>
             </div>
 
-            <div className="flex items-center gap-6 rounded-2xl border border-border bg-card p-6">
-              <AiBuySignal
-                buyScore={product.buy_score}
-                buySignalScore={product.buy_signal_score}
-                historySpanDays={product.history_span_days}
-                msrp={product.msrp}
-                currentPrice={product.current_price}
-                releaseDate={product.release_date}
-                size="lg"
-              />
-              <div className="flex flex-col gap-1 border-l border-border pl-6">
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-700 dark:text-emerald-500">
-                    実績
-                  </span>
-                  <span className="text-xs text-foreground/65">
-                    {comparedOffers ? `${shopOffers.length}店舗を比較した最安値${lowestAt ? `（${lowestAt}時点）` : "（当サイト取得の価格）"}` : "現在価格"}
-                  </span>
-                </div>
-                <span className="font-num text-4xl font-semibold text-foreground">
-                  {yen(displayPrice)}
-                </span>
-                {product.category === "iron" && (
-                  <span className="text-xs text-foreground/55">5〜6本セット価格（単品の価格ではありません）</span>
-                )}
-                {comparedOffers && lowestOffer && (
-                  <span className="text-xs text-foreground/55">
-                    <span className="font-semibold text-brand dark:text-brand-light">{lowestOffer.label}</span>が最安{lowestAt ? `（${lowestAt}時点）` : "（当サイト取得の価格）"}
-                    {otherOffers.map((offer) => (
-                      <span key={offer.shop} className="ml-2 text-foreground/40">
-                        {offer.label} <span className="font-num">{yen(offer.price)}</span>
-                      </span>
-                    ))}
-                  </span>
-                )}
-                {msrpPct !== null && (
-                  <span className={`text-sm font-semibold ${msrpPct < 0 ? "text-brand dark:text-brand-light" : "text-foreground/50"}`}>
-                    {msrpPct > 0 ? "+" : ""}
-                    {msrpPct}% 定価より<span className="ml-1 text-xs font-normal text-foreground/50">（定価＝メーカー希望小売価格。編集部調べ）</span>
-                  </span>
-                )}
-                {hasReliableTrend && product.price_change_percent !== null ? (
-                  <span className={msrpPct !== null ? "text-xs text-foreground/40" : "text-sm font-semibold " + (product.price_change_percent < 0 ? "text-brand dark:text-brand-light" : "text-foreground/50")}>
-                    {product.price_change_percent > 0 ? "+" : ""}
-                    {lowestOffer?.shop === "yahoo" ? "楽天価格 " : ""}
-                    {product.price_change_percent === 0 ? "30日平均と同水準" : `${product.price_change_percent}% vs 30日平均`}
-                  </span>
-                ) : (
-                  msrpPct === null && (
-                    <span className="text-sm font-medium text-foreground/40">
-                      {product.history_span_days > 0 ? "価格分析準備中です" : "登録されたばかりの商品です"}
-                    </span>
-                  )
-                )}
+            {/* 2026-11-29 (社長指示「何を見ればいいか分からない」): the page now
+                answers in this order - いつ買う？ -> 価格の推移 -> どこで買う.
+                The score details, price stats, long-term charts and the
+                forecast breakdown moved into 「くわしいデータ」 below. */}
+            <WhenToBuy
+              product={product}
+              headline={headlineFor(
+                product,
+                hasReliableTrend,
+                fallbackScore
+                  ? `定価より${fallbackScore.msrpPct}%（参考値）`
+                  : cycleInsight
+                    ? cycleInsight.stageLabel
+                    : null
+              )}
+              price={displayPrice}
+              priceNote={`${comparedOffers ? `${shopOffers.length}店舗の最安${lowestOffer ? `（${lowestOffer.label}）` : ""}` : "現在価格"}${product.category === "iron" ? "・5〜6本セット" : ""}`}
+              chips={[
+                ...(hasReliableTrend && product.price_change_percent !== null && product.price_change_percent !== 0
+                  ? [{ text: `30日平均より${product.price_change_percent > 0 ? "+" : ""}${product.price_change_percent}%`, good: product.price_change_percent < 0 }]
+                  : []),
+                ...(msrpPct !== null ? [{ text: `定価より${msrpPct > 0 ? "+" : ""}${msrpPct}%`, good: msrpPct < 0 }] : []),
+                ...(product.lowest_price !== null && product.current_price !== null && product.current_price <= product.lowest_price
+                  ? [{ text: "過去最安", good: true }]
+                  : []),
+              ]}
+              caution={needsPriceCaution}
+            />
+
+            <div className="rounded-2xl border border-border bg-card p-4 sm:p-6">
+              <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-foreground">
+                <span aria-hidden="true">📈</span>価格の推移
+                <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-700 dark:text-emerald-500">実績</span>
+                <span className="text-[10px] font-bold uppercase tracking-widest text-accent-dark">＋予測</span>
+              </h2>
+              <div className="mt-4">
+                <PriceHistoryChartPanel
+                  history={product.price_history}
+                  forecast={
+                    product.forecast_center_price !== null &&
+                    product.forecast_low_price !== null &&
+                    product.forecast_high_price !== null &&
+                    product.forecast_target_date !== null
+                      ? {
+                          centerPrice: product.forecast_center_price,
+                          lowPrice: product.forecast_low_price,
+                          highPrice: product.forecast_high_price,
+                          targetDate: product.forecast_target_date,
+                        }
+                      : null
+                  }
+                  referenceLines={[
+                    ...(product.lowest_price !== null ? [{ label: "過去最安", value: product.lowest_price }] : []),
+                    ...(hasReliableTrend && product.average_price !== null
+                      ? [{ label: "過去平均", value: product.average_price }]
+                      : []),
+                  ]}
+                />
               </div>
             </div>
 
@@ -583,6 +586,42 @@ export default async function ProductPage({ params }: { params: Promise<Params> 
               </p>
             </div>
 
+            {showInlineAlert && (
+              <PriceAlertForm
+                slug={product.slug}
+                currentPrice={product.current_price}
+                variant="inline"
+                suggestions={alertSuggestions}
+              />
+            )}
+
+          </FadeIn>
+        </div>
+
+
+        {/* STEP57 order: shops first (where to buy, cheapest highlighted),
+            then the price history, then related products. */}
+        <ProductOverview product={product} className="mt-10 lg:hidden" />
+
+        <FadeIn id="store-comparison" className="mt-12 scroll-mt-20">
+          <StoreComparisonTable product={product} lastUpdatedAt={lastPriceUpdatedAt} />
+        </FadeIn>
+
+        {/* #004 / DQ-19: the one PR partner-offer slot, right after the comparison table. */}
+        <div className="mt-6">
+          <PartnerOfferJalanGolf productId={product.id} category={product.category} />
+        </div>
+
+        {/* 2026-11-29: everything that explains the numbers above, one tap away. */}
+        <details className="group mt-10 rounded-2xl border border-border bg-card">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-5 sm:p-6 [&::-webkit-details-marker]:hidden">
+            <span className="font-display text-lg font-semibold text-foreground">
+              <span aria-hidden="true" className="mr-2">🔍</span>くわしいデータ
+              <span className="ml-2 text-xs font-normal text-foreground/50">スコアの根拠・最安値・予測の内訳・季節傾向</span>
+            </span>
+            <span aria-hidden="true" className="text-foreground/40 transition-transform group-open:rotate-180">▼</span>
+          </summary>
+          <div className="flex flex-col gap-8 border-t border-border p-5 sm:p-8">
             {hasReliableTrend && product.buy_signal_score !== null && (
               <ScoreExplanation product={product} />
             )}
@@ -636,15 +675,6 @@ export default async function ProductPage({ params }: { params: Promise<Params> 
               )}
             </div>
 
-            {showInlineAlert && (
-              <PriceAlertForm
-                slug={product.slug}
-                currentPrice={product.current_price}
-                variant="inline"
-                suggestions={alertSuggestions}
-              />
-            )}
-
             {hasFullRange && (
               <PriceRangeBar
                 low={product.lowest_price!}
@@ -690,56 +720,6 @@ export default async function ProductPage({ params }: { params: Promise<Params> 
               </div>
             </dl>
 
-          </FadeIn>
-        </div>
-
-
-        {/* STEP57 order: shops first (where to buy, cheapest highlighted),
-            then the price history, then related products. */}
-        <ProductOverview product={product} className="mt-10 lg:hidden" />
-
-        <FadeIn id="store-comparison" className="mt-12 scroll-mt-20">
-          <StoreComparisonTable product={product} lastUpdatedAt={lastPriceUpdatedAt} />
-        </FadeIn>
-
-        {/* #004 / DQ-19: the one PR partner-offer slot, right after the comparison table. */}
-        <div className="mt-6">
-          <PartnerOfferJalanGolf productId={product.id} category={product.category} />
-        </div>
-
-        <FadeIn className="mt-10 rounded-2xl border border-border bg-card p-6 sm:p-10">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-medium uppercase tracking-[0.3em] text-accent">Price History</span>
-            <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-700 dark:text-emerald-500">
-              実績
-            </span>
-          </div>
-          <h2 className="mt-2 font-display text-2xl font-semibold text-foreground">価格推移</h2>
-          <div className="mt-8">
-            <PriceHistoryChartPanel
-              history={product.price_history}
-              forecast={
-                product.forecast_center_price !== null &&
-                product.forecast_low_price !== null &&
-                product.forecast_high_price !== null &&
-                product.forecast_target_date !== null
-                  ? {
-                      centerPrice: product.forecast_center_price,
-                      lowPrice: product.forecast_low_price,
-                      highPrice: product.forecast_high_price,
-                      targetDate: product.forecast_target_date,
-                    }
-                  : null
-              }
-              referenceLines={[
-                ...(product.lowest_price !== null ? [{ label: "過去最安", value: product.lowest_price }] : []),
-                ...(hasReliableTrend && product.average_price !== null
-                  ? [{ label: "過去平均", value: product.average_price }]
-                  : []),
-              ]}
-            />
-          </div>
-
           <div className="mt-10 border-t border-border pt-10">
             <h3 className="font-display text-lg font-semibold text-foreground">長期価格推移（月次・最大3年）</h3>
             <div className="mt-6">
@@ -750,11 +730,28 @@ export default async function ProductPage({ params }: { params: Promise<Params> 
           <div className="mt-10 border-t border-border pt-10">
             <PriceTimeline product={product} />
           </div>
-        </FadeIn>
 
-        <FadeIn className="mt-10 border-t border-border pt-10">
-          <PriceForecast product={product} />
-        </FadeIn>
+            <div className="border-t border-border pt-8">
+              <PriceForecast product={product} />
+            </div>
+
+        {product.ai_summary && product.ai_summary !== product.buy_reason && (
+          <FadeIn className="mt-10 border-t border-border pt-10">
+            <span className="text-xs font-medium uppercase tracking-[0.3em] text-accent">More Detail</span>
+            <h2 className="mt-2 font-display text-2xl font-semibold text-foreground">価格データからわかること</h2>
+            <div className="mt-5 flex flex-col gap-4 text-sm leading-relaxed text-foreground/70">
+              <p>{product.ai_summary}</p>
+            </div>
+          </FadeIn>
+        )}
+
+        {product.ai_caution && (
+          <p className="mt-8 rounded-xl border border-border bg-card px-4 py-3 text-xs text-foreground/45">
+            <span className="font-semibold text-foreground/70">補足：</span> {product.ai_caution}
+          </p>
+        )}
+          </div>
+        </details>
 
         {compareProducts.length >= 2 && (
           <FadeIn className="mt-10">
@@ -789,22 +786,6 @@ export default async function ProductPage({ params }: { params: Promise<Params> 
           <FadeIn className="mt-10">
             <PriceAlertForm slug={product.slug} currentPrice={product.current_price} suggestions={alertSuggestions} />
           </FadeIn>
-        )}
-
-        {product.ai_summary && product.ai_summary !== product.buy_reason && (
-          <FadeIn className="mt-10 border-t border-border pt-10">
-            <span className="text-xs font-medium uppercase tracking-[0.3em] text-accent">More Detail</span>
-            <h2 className="mt-2 font-display text-2xl font-semibold text-foreground">価格データからわかること</h2>
-            <div className="mt-5 flex flex-col gap-4 text-sm leading-relaxed text-foreground/70">
-              <p>{product.ai_summary}</p>
-            </div>
-          </FadeIn>
-        )}
-
-        {product.ai_caution && (
-          <p className="mt-8 rounded-xl border border-border bg-card px-4 py-3 text-xs text-foreground/45">
-            <span className="font-semibold text-foreground/70">補足：</span> {product.ai_caution}
-          </p>
         )}
 
         <FadeIn className="mt-10 border-t border-border pt-10">

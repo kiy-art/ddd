@@ -21,6 +21,7 @@ function signalColorVar(buyScore: string): string {
 
 const SIZES = {
   sm: { box: 56, ring: 5, scoreText: "text-base", labelText: "text-[10px]" },
+  md: { box: 84, ring: 6, scoreText: "text-2xl", labelText: "text-[10px]" },
   lg: { box: 108, ring: 7, scoreText: "text-3xl", labelText: "text-xs" },
 } as const;
 
