@@ -43,11 +43,11 @@ export default function PriceHistoryChart({
     );
   }
 
-  const width = 640;
+  const width = 480; // 2026-11-30: was 640 + min-w scroll; now fits a phone without sideways scrolling
   const height = 220;
   const padTop = 28;
   const padBottom = 36;
-  const padLeft = 60; // room for the y-axis price labels (see below)
+  const padLeft = 66; // room for the y-axis price labels (see below)
   const padRight = 8;
 
   const firstTime = new Date(history[0].recorded_at).getTime();
@@ -73,6 +73,23 @@ export default function PriceHistoryChart({
     y: padTop + f * (height - padTop - padBottom),
     price: Math.round(max - f * range),
   }));
+
+  // 2026-11-30 (社長指示「横軸に日付がない」): date labels along the
+  // bottom. Evenly spaced in time over the recorded span; the forecast
+  // target gets its own "予測" label. Month/day for spans under a year,
+  // year/month beyond that.
+  const longSpan = lastTime - firstTime > 330 * 86400000;
+  const fmtDate = (t: number) => {
+    const d = new Date(t);
+    return longSpan ? `${d.getFullYear()}/${d.getMonth() + 1}` : `${d.getMonth() + 1}/${d.getDate()}`;
+  };
+  const xTickCount = forecast ? 3 : 4;
+  const xTicks = Array.from({ length: xTickCount + 1 }, (_, i) => {
+    const t = firstTime + ((lastTime - firstTime) * i) / xTickCount;
+    return { x: xAt(t), label: fmtDate(t) };
+  }).filter((tick, i, all) => i === 0 || tick.label !== all[i - 1].label);
+  const historyMin = Math.min(...prices);
+  const historyMax = Math.max(...prices);
 
   const points = history.map((h) => ({ x: xAt(new Date(h.recorded_at).getTime()), y: yAt(h.price) }));
 
@@ -112,7 +129,7 @@ export default function PriceHistoryChart({
         <svg
           ref={svgRef}
           viewBox={`0 0 ${width} ${height}`}
-          className="h-56 w-full min-w-[420px] touch-pan-y select-none"
+          className="aspect-[480/220] h-auto w-full touch-pan-y select-none"
           onPointerMove={(e) => handlePointer(e.clientX)}
           onPointerDown={(e) => handlePointer(e.clientX)}
           onPointerLeave={() => setHoverIndex(null)}
@@ -158,7 +175,7 @@ export default function PriceHistoryChart({
               y={tick.y}
               dy={tick.y <= padTop + 2 ? 8 : tick.y >= height - padBottom - 2 ? -2 : 3}
               textAnchor="end"
-              fontSize={10}
+              fontSize={12}
               fill="var(--foreground)"
               opacity={0.45}
             >
@@ -248,12 +265,35 @@ export default function PriceHistoryChart({
             x={Math.min(last.x, width - 90)}
             y={Math.max(last.y - 14, 16)}
             className="font-num"
-            fontSize={13}
+            fontSize={15}
             fontWeight={600}
             fill="var(--foreground)"
           >
             ¥{lastPrice.toLocaleString("ja-JP")}
           </text>
+
+          <line x1={padLeft} x2={width - padRight} y1={height - padBottom} y2={height - padBottom} stroke="var(--foreground)" strokeOpacity={0.15} />
+          {xTicks.map((tick, i) => (
+            <g key={tick.x}>
+              <line x1={tick.x} x2={tick.x} y1={height - padBottom} y2={height - padBottom + 4} stroke="var(--foreground)" strokeOpacity={0.3} />
+              <text
+                x={tick.x}
+                y={height - padBottom + 18}
+                textAnchor={i === 0 ? "start" : !forecast && i === xTicks.length - 1 ? "end" : "middle"}
+                fontSize={14}
+                fill="var(--foreground)"
+                opacity={0.55}
+                className="font-num"
+              >
+                {tick.label}
+              </text>
+            </g>
+          ))}
+          {forecast && forecastX !== null && (
+            <text x={forecastX} y={height - padBottom + 18} textAnchor="end" fontSize={14} fontWeight={600} fill="var(--accent-dark)" className="font-num">
+              {fmtDate(forecastTime)} 予測
+            </text>
+          )}
 
           {hovered && (
             <g pointerEvents="none">
@@ -280,12 +320,13 @@ export default function PriceHistoryChart({
           )}
         </svg>
       </div>
-      <div className="mt-3 flex justify-between text-xs text-foreground/45">
-        <span>{new Date(history[0].recorded_at).toLocaleDateString("ja-JP")}</span>
+      <div className="mt-3 flex flex-wrap justify-between gap-x-4 gap-y-1 text-xs text-foreground/45">
         <span>
-          最安 ¥{min.toLocaleString("ja-JP")} ・ 最高 ¥{max.toLocaleString("ja-JP")}
+          記録 {new Date(history[0].recorded_at).toLocaleDateString("ja-JP")}〜{new Date(history[history.length - 1].recorded_at).toLocaleDateString("ja-JP")}
         </span>
-        <span>{new Date(history[history.length - 1].recorded_at).toLocaleDateString("ja-JP")}</span>
+        <span>
+          最安 ¥{historyMin.toLocaleString("ja-JP")} ・ 最高 ¥{historyMax.toLocaleString("ja-JP")}
+        </span>
       </div>
     </div>
   );
