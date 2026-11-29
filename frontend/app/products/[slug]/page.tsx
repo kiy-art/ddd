@@ -37,6 +37,7 @@ import { SHOP_MARKS, type ShopRow, buildShopBoard, formatUpdatedAt, staleLabel }
 import { SITE_URL } from "@/lib/siteUrl";
 import { displayName } from "@/lib/displayName";
 import WhenToBuy, { headlineFor } from "@/components/WhenToBuy";
+import PrNotice from "@/components/PrNotice";
 
 export const revalidate = 0;
 
@@ -378,6 +379,12 @@ export default async function ProductPage({ params }: { params: Promise<Params> 
                 />
               </div>
             </div>
+
+            {/* 2026-11-30 (総務 11/29 P1, audited): the reorder moved the buy box
+                (and its PR line) below the chart, so the first screen showed the
+                sticky shop bar with no PR disclosure. One PR line goes here,
+                before the first shop link (STEP74, ステマ規制). */}
+            <PrNotice className="mt-5" />
 
             {/* 2026-11-29 (社長指示「何を見ればいいか分からない」): the page now
                 answers in this order - いつ買う？ -> 価格の推移 -> どこで買う.
