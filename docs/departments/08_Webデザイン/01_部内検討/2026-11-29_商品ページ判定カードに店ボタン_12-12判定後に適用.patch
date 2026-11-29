@@ -1,0 +1,126 @@
+diff --git a/frontend/components/WhenToBuy.tsx b/frontend/components/WhenToBuy.tsx
+--- a/frontend/components/WhenToBuy.tsx
++++ b/frontend/components/WhenToBuy.tsx
+@@ -53,6 +53,7 @@
+   priceNote,
+   chips,
+   caution,
++  cta = null,
+ }: {
+   product: Product;
+   headline: Headline;
+@@ -60,6 +61,8 @@
+   priceNote: string;
+   chips: { text: string; good: boolean }[];
+   caution: boolean;
++  /** 2026-11-29 (WD): 判定の直下に置く店ボタン。商品ページの主ボタンと同じ店・同じ価格。 */
++  cta?: React.ReactNode;
+ }) {
+   const fc = forecastLine(product);
+   const toneClass =
+@@ -70,7 +73,7 @@
+         : "border-border bg-card";
+ 
+   return (
+-    <section aria-label="いつ買う？" className={`flex flex-col gap-4 rounded-2xl border-2 p-5 ${toneClass}`}>
++    <section id="when-to-buy" aria-label="いつ買う？" className={`flex flex-col gap-4 rounded-2xl border-2 p-5 ${toneClass}`}>
+       <div className="flex items-center gap-4">
+         <div className="shrink-0">
+           <AiBuySignal
+@@ -84,14 +87,14 @@
+           />
+         </div>
+         <div className="min-w-0">
+-          <span className="text-[11px] font-medium text-foreground/50">いつ買う？</span>
++          <span className="text-[11px] font-medium text-foreground/65">いつ買う？</span>
+           <p className="font-display text-xl font-semibold leading-snug text-foreground sm:text-2xl">
+             <span aria-hidden="true" className="mr-1">{headline.icon}</span>
+             {headline.title}
+           </p>
+           <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
+             <span className="font-num text-2xl font-semibold text-foreground">{yen(price)}</span>
+-            <span className="text-[11px] text-foreground/50">{priceNote}</span>
++            <span className="text-[11px] text-foreground/65">{priceNote}</span>
+           </p>
+         </div>
+       </div>
+@@ -119,7 +122,7 @@
+               <span className="mr-1.5 rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-bold text-accent-dark">予測</span>
+               {fc.text}
+             </p>
+-            <p className="mt-1 flex items-center gap-1.5 text-[11px] text-foreground/45">
++            <p className="mt-1 flex items-center gap-1.5 text-[11px] text-foreground/65">
+               <span className="whitespace-nowrap">確度</span>
+               <span className="inline-flex gap-0.5" aria-label={CONFIDENCE_LABEL[product.forecast_confidence!]}>
+                 {[0, 1, 2].map((k) => (
+@@ -130,13 +133,15 @@
+                 ))}
+               </span>
+             </p>
+-            <p className="mt-0.5 text-[10px] text-foreground/40">過去の価格からの推測で、保証ではありません</p>
++            <p className="mt-0.5 text-[11px] text-foreground/65">過去の価格からの推測で、保証ではありません</p>
+           </div>
+         </div>
+       )}
+ 
++      {cta}
++
+       {caution && (
+-        <p className="rounded-lg bg-background px-3 py-2 text-[11px] text-foreground/60">
++        <p className="rounded-lg bg-background px-3 py-2 text-[11px] text-foreground/65">
+           ⚠️ 通常より大きく下がっています。購入前に販売ページで価格をご確認ください。
+         </p>
+       )}
+diff --git a/frontend/components/StickyBuyBar.tsx b/frontend/components/StickyBuyBar.tsx
+--- a/frontend/components/StickyBuyBar.tsx
++++ b/frontend/components/StickyBuyBar.tsx
+@@ -14,7 +14,7 @@
+ // screen, so the same button is never shown twice at once. Same price,
+ // shop and tracking as the buy box (built from lib/shopRows.ts by the page).
+ 
+-const WATCHED_IDS = ["buy-box", "store-comparison"];
++const WATCHED_IDS = ["when-to-buy", "buy-box", "store-comparison"];
+ const SHORT_LABELS: Record<string, string> = { 楽天市場: "楽天", "Yahoo!ショッピング": "Yahoo!" };
+ 
+ export default function StickyBuyBar({
+diff --git a/frontend/app/products/[slug]/page.tsx b/frontend/app/products/[slug]/page.tsx
+--- a/frontend/app/products/[slug]/page.tsx
++++ b/frontend/app/products/[slug]/page.tsx
+@@ -406,6 +406,37 @@
+                   : []),
+               ]}
+               caution={needsPriceCaution}
++              cta={
++                primaryShop && !primaryShop.stale && displayPrice !== null ? (
++                  <div className="flex flex-col gap-1.5">
++                    <TrackedCta
++                      href={primaryShop.url}
++                      target="_blank"
++                      rel={primaryShop.sponsored ? "noopener noreferrer sponsored" : "noopener noreferrer"}
++                      className="btn-shop tap min-h-[48px] rounded-full px-5 py-3 text-center text-sm font-semibold"
++                      event="cta_click"
++                      params={{
++                        product_id: product.id,
++                        product_slug: product.slug,
++                        product_name: product.name,
++                        cta_type: primaryShop.ctaType,
++                        shop: primaryShop.key,
++                        buy_score: product.buy_score,
++                      }}
++                      productId={product.id}
++                      category={product.category}
++                      placement="product_when_to_buy_cta"
++                    >
++                      <span>{`${primaryShop.label}で${yen(displayPrice)}を見る`}</span>
++                      <CtaArrow />
++                    </TrackedCta>
++                    <p className="text-center text-[11px] text-foreground/65">
++                      {formatUpdatedAt(primaryShop.updatedAt) ? `${formatUpdatedAt(primaryShop.updatedAt)}時点の価格・` : "当サイト取得の価格・"}
++                      広告を含みます
++                    </p>
++                  </div>
++                ) : null
++              }
+             />
+ 
+             <div className="rounded-2xl border border-border bg-card p-4 sm:p-6">
