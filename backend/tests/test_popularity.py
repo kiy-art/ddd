@@ -211,3 +211,18 @@ def test_ranking_parser_keeps_price_image_shop_and_reviews(monkeypatch):
         assert item.image_url == "https://thumbnail.image.rakuten.co.jp/a.jpg?_ex=300x300"
     finally:
         get_settings.cache_clear()
+
+
+def test_sync_warns_when_the_ranking_has_no_first_place(db_session, monkeypatch):
+    # P-017: putter came back as 2..30; the cause must be visible in the logs.
+    ranking = [_FakeRankingItem(2, "ホンマ SAKATA LAB パター"), _FakeRankingItem(3, "Spider Ghost White パター")]
+    monkeypatch.setattr(
+        rakuten, "fetch_ranking", _fixed_ranking({popularity.CATEGORY_GENRE_IDS["putter"]: ranking})
+    )
+    monkeypatch.setattr(popularity.time, "sleep", lambda *_: None)
+
+    popularity.sync_popularity_rankings(db_session)
+
+    logs = [l for l in crud.list_error_logs(db_session) if l.source == "popularity"]
+    assert any(l.level == "warning" and "putter" in l.message and "1位がありません" in l.message for l in logs)
+    assert not any(l.level == "error" for l in logs)

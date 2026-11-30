@@ -236,6 +236,12 @@ export default async function PopularPage({
               </div>
             </nav>
 
+            {rows.length > 0 && rows[0].rank !== 1 && (
+              <p className="mt-4 text-xs text-foreground/65">
+                ※楽天のランキングデータで1位の商品情報を取得できなかったため、{rows[0].rank}位から表示しています。
+              </p>
+            )}
+
             <ol className="mt-6 flex flex-col gap-2">
               {rows.map((entry) => (
                 <RankingRow key={entry.rank} entry={entry} category={active.category} fetchedAt={active.fetched_at} />

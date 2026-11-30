@@ -7,6 +7,7 @@ don't rely on scraping (see README section 10 on data acquisition policy).
 https://webservice.rakuten.co.jp/documentation/ichiba-item-search
 """
 
+import logging
 import urllib.parse
 
 from app import http_retry, iron_sets
@@ -15,6 +16,9 @@ from app.config import get_settings
 SEARCH_URL = "https://openapi.rakuten.co.jp/ichibams/api/IchibaItem/Search/20260701"
 RANKING_URL = "https://openapi.rakuten.co.jp/ichibaranking/api/IchibaItem/Ranking/20220601"
 AFFILIATE_LINK_BASE = "https://hb.afl.rakuten.co.jp/ichiba"
+
+
+logger = logging.getLogger(__name__)
 
 
 class RakutenNotConfigured(Exception):
@@ -250,7 +254,7 @@ def fetch_ranking(genre_id: int, hits: int = 30, timeout: float = 10.0) -> list[
 
     items = data.get("Items") or []
     results = []
-    for entry in items[:hits]:
+    for index, entry in enumerate(items[:hits]):
         item = entry.get("Item", entry)
         try:
             results.append(
@@ -265,6 +269,15 @@ def fetch_ranking(genre_id: int, hits: int = 30, timeout: float = 10.0) -> list[
                     review_average=_optional_float(item.get("reviewAverage")),
                 )
             )
-        except (KeyError, ValueError, TypeError):
-            continue  # unexpected shape for this entry - skip it, keep the rest
+        except (KeyError, ValueError, TypeError) as exc:
+            # Skip this entry, keep the rest - but say which one and why (keys
+            # only, never values) so a missing 1st place can be traced (P-017).
+            logger.warning(
+                "Rakuten ranking: skipped entry %d (genre %s): %s %s",
+                index,
+                genre_id,
+                type(exc).__name__,
+                sorted(item.keys()) if isinstance(item, dict) else type(item).__name__,
+            )
+            continue
     return results

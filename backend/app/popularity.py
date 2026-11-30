@@ -129,6 +129,16 @@ def sync_popularity_rankings(db: Session) -> tuple[int, int]:
             failures.append(category)
             continue
         checked += 1
+        if ranking_items and min(item.rank for item in ranking_items) != 1:
+            # P-017: the list came back without 1st place (an entry was
+            # skipped as malformed, or the API omitted it). Warning only -
+            # the page shows the real list as-is and never invents a rank.
+            crud.create_error_log(
+                db,
+                source="popularity",
+                message=f"{category}: ランキングに1位がありません（取得{len(ranking_items)}件、最上位{min(item.rank for item in ranking_items)}位）",
+                level="warning",
+            )
 
         products = list(
             db.execute(select(models.Product).where(models.Product.category == category)).scalars()
