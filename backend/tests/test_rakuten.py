@@ -254,3 +254,31 @@ def test_to_affiliate_url_wraps_the_item_url_with_the_configured_id(monkeypatch)
     assert not rakuten.is_affiliate_link("https://item.rakuten.co.jp/example/g440/")
 
     get_settings.cache_clear()
+
+
+def test_fetch_ranking_logs_which_entry_was_skipped(monkeypatch, caplog):
+    monkeypatch.setenv("RAKUTEN_APP_ID", "test-app-id")
+    monkeypatch.setenv("RAKUTEN_ACCESS_KEY", "test-access-key")
+    from app.config import get_settings
+
+    get_settings.cache_clear()
+
+    payload = {
+        "Items": [
+            {"Item": {"rank": 1, "itemName": "url missing"}},
+            {"Item": {"rank": 2, "itemName": "ok", "itemUrl": "https://item.rakuten.co.jp/b/"}},
+        ]
+    }
+
+    def fake_get(url, params=None, headers=None, timeout=None):
+        return httpx.Response(200, json=payload, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(httpx, "get", fake_get)
+
+    with caplog.at_level("WARNING"):
+        results = rakuten.fetch_ranking(201744)
+    assert [r.rank for r in results] == [2]
+    assert "skipped entry 0" in caplog.text
+    assert "KeyError" in caplog.text
+    assert "url missing" not in caplog.text  # keys only, never values
+    get_settings.cache_clear()
