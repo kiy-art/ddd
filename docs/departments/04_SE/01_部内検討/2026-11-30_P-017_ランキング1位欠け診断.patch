@@ -1,0 +1,146 @@
+diff --git a/backend/app/popularity.py b/backend/app/popularity.py
+index a5d43b7..d468efe 100644
+--- a/backend/app/popularity.py
++++ b/backend/app/popularity.py
+@@ -129,6 +129,16 @@ def sync_popularity_rankings(db: Session) -> tuple[int, int]:
+             failures.append(category)
+             continue
+         checked += 1
++        if ranking_items and min(item.rank for item in ranking_items) != 1:
++            # P-017: the list came back without 1st place (an entry was
++            # skipped as malformed, or the API omitted it). Warning only -
++            # the page shows the real list as-is and never invents a rank.
++            crud.create_error_log(
++                db,
++                source="popularity",
++                message=f"{category}: ランキングに1位がありません（取得{len(ranking_items)}件、最上位{min(item.rank for item in ranking_items)}位）",
++                level="warning",
++            )
+ 
+         products = list(
+             db.execute(select(models.Product).where(models.Product.category == category)).scalars()
+diff --git a/backend/app/rakuten.py b/backend/app/rakuten.py
+index fda5058..6e2fed8 100644
+--- a/backend/app/rakuten.py
++++ b/backend/app/rakuten.py
+@@ -7,6 +7,7 @@ don't rely on scraping (see README section 10 on data acquisition policy).
+ https://webservice.rakuten.co.jp/documentation/ichiba-item-search
+ """
+ 
++import logging
+ import urllib.parse
+ 
+ from app import http_retry, iron_sets
+@@ -17,6 +18,9 @@ RANKING_URL = "https://openapi.rakuten.co.jp/ichibaranking/api/IchibaItem/Rankin
+ AFFILIATE_LINK_BASE = "https://hb.afl.rakuten.co.jp/ichiba"
+ 
+ 
++logger = logging.getLogger(__name__)
++
++
+ class RakutenNotConfigured(Exception):
+     pass
+ 
+@@ -250,7 +254,7 @@ def fetch_ranking(genre_id: int, hits: int = 30, timeout: float = 10.0) -> list[
+ 
+     items = data.get("Items") or []
+     results = []
+-    for entry in items[:hits]:
++    for index, entry in enumerate(items[:hits]):
+         item = entry.get("Item", entry)
+         try:
+             results.append(
+@@ -265,6 +269,15 @@ def fetch_ranking(genre_id: int, hits: int = 30, timeout: float = 10.0) -> list[
+                     review_average=_optional_float(item.get("reviewAverage")),
+                 )
+             )
+-        except (KeyError, ValueError, TypeError):
+-            continue  # unexpected shape for this entry - skip it, keep the rest
++        except (KeyError, ValueError, TypeError) as exc:
++            # Skip this entry, keep the rest - but say which one and why (keys
++            # only, never values) so a missing 1st place can be traced (P-017).
++            logger.warning(
++                "Rakuten ranking: skipped entry %d (genre %s): %s %s",
++                index,
++                genre_id,
++                type(exc).__name__,
++                sorted(item.keys()) if isinstance(item, dict) else type(item).__name__,
++            )
++            continue
+     return results
+diff --git a/backend/tests/test_popularity.py b/backend/tests/test_popularity.py
+index eb37851..22eff79 100644
+--- a/backend/tests/test_popularity.py
++++ b/backend/tests/test_popularity.py
+@@ -211,3 +211,18 @@ def test_ranking_parser_keeps_price_image_shop_and_reviews(monkeypatch):
+         assert item.image_url == "https://thumbnail.image.rakuten.co.jp/a.jpg?_ex=300x300"
+     finally:
+         get_settings.cache_clear()
++
++
++def test_sync_warns_when_the_ranking_has_no_first_place(db_session, monkeypatch):
++    # P-017: putter came back as 2..30; the cause must be visible in the logs.
++    ranking = [_FakeRankingItem(2, "ホンマ SAKATA LAB パター"), _FakeRankingItem(3, "Spider Ghost White パター")]
++    monkeypatch.setattr(
++        rakuten, "fetch_ranking", _fixed_ranking({popularity.CATEGORY_GENRE_IDS["putter"]: ranking})
++    )
++    monkeypatch.setattr(popularity.time, "sleep", lambda *_: None)
++
++    popularity.sync_popularity_rankings(db_session)
++
++    logs = [l for l in crud.list_error_logs(db_session) if l.source == "popularity"]
++    assert any(l.level == "warning" and "putter" in l.message and "1位がありません" in l.message for l in logs)
++    assert not any(l.level == "error" for l in logs)
+diff --git a/backend/tests/test_rakuten.py b/backend/tests/test_rakuten.py
+index 7166134..c7814c4 100644
+--- a/backend/tests/test_rakuten.py
++++ b/backend/tests/test_rakuten.py
+@@ -254,3 +254,31 @@ def test_to_affiliate_url_wraps_the_item_url_with_the_configured_id(monkeypatch)
+     assert not rakuten.is_affiliate_link("https://item.rakuten.co.jp/example/g440/")
+ 
+     get_settings.cache_clear()
++
++
++def test_fetch_ranking_logs_which_entry_was_skipped(monkeypatch, caplog):
++    monkeypatch.setenv("RAKUTEN_APP_ID", "test-app-id")
++    monkeypatch.setenv("RAKUTEN_ACCESS_KEY", "test-access-key")
++    from app.config import get_settings
++
++    get_settings.cache_clear()
++
++    payload = {
++        "Items": [
++            {"Item": {"rank": 1, "itemName": "url missing"}},
++            {"Item": {"rank": 2, "itemName": "ok", "itemUrl": "https://item.rakuten.co.jp/b/"}},
++        ]
++    }
++
++    def fake_get(url, params=None, headers=None, timeout=None):
++        return httpx.Response(200, json=payload, request=httpx.Request("GET", url))
++
++    monkeypatch.setattr(httpx, "get", fake_get)
++
++    with caplog.at_level("WARNING"):
++        results = rakuten.fetch_ranking(201744)
++    assert [r.rank for r in results] == [2]
++    assert "skipped entry 0" in caplog.text
++    assert "KeyError" in caplog.text
++    assert "url missing" not in caplog.text  # keys only, never values
++    get_settings.cache_clear()
+diff --git a/frontend/app/popular/page.tsx b/frontend/app/popular/page.tsx
+index 4602fa2..386267b 100644
+--- a/frontend/app/popular/page.tsx
++++ b/frontend/app/popular/page.tsx
+@@ -236,6 +236,12 @@ export default async function PopularPage({
+               </div>
+             </nav>
+ 
++            {rows.length > 0 && rows[0].rank !== 1 && (
++              <p className="mt-4 text-xs text-foreground/65">
++                ※楽天のランキングデータで1位の商品情報を取得できなかったため、{rows[0].rank}位から表示しています。
++              </p>
++            )}
++
+             <ol className="mt-6 flex flex-col gap-2">
+               {rows.map((entry) => (
+                 <RankingRow key={entry.rank} entry={entry} category={active.category} fetchedAt={active.fetched_at} />

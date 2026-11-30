@@ -61,6 +61,7 @@
 - 2026-11-29 [001] 存在しない商品URLを404にするには、loading.tsxのスケルトン配信より前(proxy.ts)で判定する。sitemap用API(/api/sitemap/products)は buy_score=insufficient_data を除くが商品ページは表示するため、存在判定には使えず /api/products/{slug} を使う。patch作成(新規3ファイル、git apply --check通過。proxy書き方・rewriteで404になることは公式未確認)。5動的ルートは本番で全て200+noindex(根拠: curl par-gear.com 2026-11-29、backend/app/crud.py 38・84行、01_部内検討/2026-11-29_ソフト404_存在しない商品URLを404にする.md)
 - 2026-11-29 [001] P-015の本番の枠は P790 neo(18.3%)・PRO V1x(10.7%)の2件で意図どおり。通知API(products.py 146〜158行)は privacy_policy_published=False なら409で保存せず、コード上は受付停止中に保存できる経路が無い(本番の設定値は未取得)(根拠: curl 2026-11-29、backend/app/routers/products.py)
 - 2026-11-29 [001] 今週(11/30〜)のerrorは今夜0件。先週(11/23〜)は毎日1件のYahoo! 429のみ(根拠: 管理API logs 2026-11-29、事実.md)
+- 2026-11-30 [001] /popularのputterは本番保存データで1位が欠け(2〜30位の29件、他4カテゴリは1〜30位)。表示側に除外条件は無く、rakuten.py fetch_ranking の except...continue が項目をログなしで捨てる穴が唯一の候補(API側が1位を返さない可能性も残り未確定)。診断patch作成(根拠: curl golf-deals-backend /api/popular/rakuten-ranking 2026-11-30、01_部内検討/2026-11-30_P-017_ランキング1位欠け診断.md)
 
 ## 代表者会議から持ち帰ったこと
 - 2026-11-29 [001] 11/28会議: 11/30=30は未達と認定、goal・targetは据え置きで変更は判断ボードへ。P-016(楽天SSの節とtitle)は適用済み、判定は12/5検索側・12/12ショップクリック、区切りは12/4 20:00の前・中・後で両側10件未満なら7日延長1回。SE宿題はソフト404調査と通知API修正案(根拠: 議事録 2026-11/2026-11-28.md 結論節・60行)
