@@ -62,6 +62,8 @@
 - 2026-11-29 [001] P-015の本番の枠は P790 neo(18.3%)・PRO V1x(10.7%)の2件で意図どおり。通知API(products.py 146〜158行)は privacy_policy_published=False なら409で保存せず、コード上は受付停止中に保存できる経路が無い(本番の設定値は未取得)(根拠: curl 2026-11-29、backend/app/routers/products.py)
 - 2026-11-29 [001] 今週(11/30〜)のerrorは今夜0件。先週(11/23〜)は毎日1件のYahoo! 429のみ(根拠: 管理API logs 2026-11-29、事実.md)
 - 2026-11-30 [001] /popularのputterは本番保存データで1位が欠け(2〜30位の29件、他4カテゴリは1〜30位)。表示側に除外条件は無く、rakuten.py fetch_ranking の except...continue が項目をログなしで捨てる穴が唯一の候補(API側が1位を返さない可能性も残り未確定)。診断patch作成(根拠: curl golf-deals-backend /api/popular/rakuten-ranking 2026-11-30、01_部内検討/2026-11-30_P-017_ランキング1位欠け診断.md)
+- 2026-12-01 [001] 12/1取得で driver が27件(14・15・28位欠番)。1位欠けは解消(putter 30件)だが欠番は別。管理ログ(warning)に欠番を出すpatch作成(根拠: curl /api/popular/rakuten-ranking 2026-12-01、01_部内検討/2026-12-01_ランキング欠番の管理ログ警告.md)
+- 2026-12-01 [001] 動的ページは取得失敗でも notFound() に潰す(category・brand等)。loading.tsxのストリーミング下で5xxにできるか未確認(node_modules無しでdocs読めず)→次回調査(根拠: frontend/app/category/[category]/page.tsx 72行)
 
 ## 代表者会議から持ち帰ったこと
 - 2026-11-29 [001] 11/28会議: 11/30=30は未達と認定、goal・targetは据え置きで変更は判断ボードへ。P-016(楽天SSの節とtitle)は適用済み、判定は12/5検索側・12/12ショップクリック、区切りは12/4 20:00の前・中・後で両側10件未満なら7日延長1回。SE宿題はソフト404調査と通知API修正案(根拠: 議事録 2026-11/2026-11-28.md 結論節・60行)
