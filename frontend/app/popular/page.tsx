@@ -238,7 +238,7 @@ export default async function PopularPage({
 
             {rows.length > 0 && rows[0].rank !== 1 && (
               <p className="mt-4 text-xs text-foreground/65">
-                ※楽天のランキングデータで1位の商品情報を取得できなかったため、{rows[0].rank}位から表示しています。
+                ※1位の商品情報を取得できなかったため、{rows[0].rank}位から表示しています。
               </p>
             )}
 

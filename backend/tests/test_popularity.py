@@ -226,3 +226,18 @@ def test_sync_warns_when_the_ranking_has_no_first_place(db_session, monkeypatch)
     logs = [l for l in crud.list_error_logs(db_session) if l.source == "popularity"]
     assert any(l.level == "warning" and "putter" in l.message and "1位がありません" in l.message for l in logs)
     assert not any(l.level == "error" for l in logs)
+
+
+def test_sync_warns_about_missing_ranks_in_the_middle(db_session, monkeypatch):
+    # 12/1: driver came back with 14, 15, 28 missing; the admin log must say so.
+    ranking = [_FakeRankingItem(r, f"ドライバー{r}") for r in (1, 2, 3, 6, 7)]
+    monkeypatch.setattr(
+        rakuten, "fetch_ranking", _fixed_ranking({popularity.CATEGORY_GENRE_IDS["driver"]: ranking})
+    )
+    monkeypatch.setattr(popularity.time, "sleep", lambda *_: None)
+
+    popularity.sync_popularity_rankings(db_session)
+
+    logs = [l for l in crud.list_error_logs(db_session) if l.source == "popularity"]
+    assert any(l.level == "warning" and "driver" in l.message and "4・5位" in l.message for l in logs)
+    assert not any(l.level == "error" for l in logs)

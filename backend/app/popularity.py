@@ -104,6 +104,15 @@ def _store_ranking_snapshot(db: Session, category: str, ranking_items: list, pro
         )
 
 
+def _missing_ranks(items) -> list[int]:
+    """Ranks absent between 2nd place and the lowest rank returned (1st place has
+    its own message). A dropped trailing rank cannot be told from a short list."""
+    ranks = {item.rank for item in items}
+    if not ranks:
+        return []
+    return sorted(set(range(2, max(ranks) + 1)) - ranks)
+
+
 def sync_popularity_rankings(db: Session) -> tuple[int, int]:
     """Refreshes popularity_rank for every product in each category from
     that category's current Rakuten ranking. A product not found in the
@@ -143,6 +152,18 @@ def sync_popularity_rankings(db: Session) -> tuple[int, int]:
         products = list(
             db.execute(select(models.Product).where(models.Product.category == category)).scalars()
         )
+        gaps = _missing_ranks(ranking_items)
+        if gaps:
+            # 12/1: driver came back as 27 of 30 (14, 15, 28 missing) while the
+            # P-017 check only looked at 1st place. Same treatment: warning only,
+            # so the admin log alone shows which ranks were lost (no server log).
+            shown = "・".join(str(r) for r in gaps[:10]) + ("…" if len(gaps) > 10 else "")
+            crud.create_error_log(
+                db,
+                source="popularity",
+                message=f"{category}: ランキングに欠番があります（{shown}位、取得{len(ranking_items)}件）",
+                level="warning",
+            )
         _store_ranking_snapshot(db, category, ranking_items, products)
         for product in products:
             rank = _find_rank(product, ranking_items)
