@@ -8,6 +8,7 @@ import PageHeader from "@/components/PageHeader";
 import { BUY_SCORE_LABELS, CATEGORY_LABELS, ProductDetail, getCategoryProducts, getProduct } from "@/lib/api";
 import { PERFORMANCE_TYPE_LABELS, SKILL_LEVEL_LABELS } from "@/lib/badges";
 import { pairCandidates, pairHref, pairSlug, nearestRivals } from "@/lib/comparePairs";
+import { ballCompareDescription, ballCompareTitle, recordedGap, salePhase } from "@/lib/compareSeo";
 import { productDisplayName } from "@/lib/productSeo";
 import { SITE_URL } from "@/lib/siteUrl";
 import PrNotice from "@/components/PrNotice";
@@ -121,10 +122,23 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
   const nameA = productDisplayName(a);
   const nameB = productDisplayName(b);
   const url = `${SITE_URL}${pairHref(a.slug, b.slug)}`;
-  const title = `${nameA} と ${nameB} を比較｜違い・スペック・価格・買い時`;
+  let title = `${nameA} と ${nameB} を比較｜違い・スペック・価格・買い時`;
   const prices =
     a.current_price !== null && b.current_price !== null ? `現在価格は${yen(a.current_price)}と${yen(b.current_price)}。` : "";
-  const description = `${nameA}と${nameB}の違いを、対象レベル・タイプ・スペック・価格推移・買い時スコアで比較。${prices}楽天市場の価格は1日1回、Yahoo!ショッピングは取得できた時点で更新しています。`;
+  let description = `${nameA}と${nameB}の違いを、対象レベル・タイプ・スペック・価格推移・買い時スコアで比較。${prices}楽天市場の価格は1日1回、Yahoo!ショッピングは取得できた時点で更新しています。`;
+  // P-019: ball-vs-ball pages only - the recorded price gap and, around the
+  // event, Rakuten Super SALE (lib/compareSeo.ts; the sale word removes
+  // itself after 12/11 1:59). Other categories keep the wording above.
+  if (a.category === "ball") {
+    const now = Date.now();
+    const gap = recordedGap(a, b, now);
+    const phase = salePhase(now);
+    // Full stored names on purpose: short "ブランド 型番" names drop years,
+    // pack sizes and variants, so a recorded price could read as another
+    // product's (監査 12/2, 2回の差し戻し). Long titles are accepted.
+    title = ballCompareTitle(nameA, nameB, gap, phase);
+    description = ballCompareDescription(nameA, nameB, gap, phase);
+  }
   return {
     title,
     description,
