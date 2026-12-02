@@ -206,7 +206,7 @@ export default async function ConsumablesCorner({
           {title}
         </h2>
         <p className="max-w-2xl text-sm leading-relaxed text-foreground/55">
-          PAR.が毎日記録している価格から、季節に合う消耗品をルールに基づいて選んでいます。
+          PAR.が1日1回記録している価格から、季節に合う消耗品をルールに基づいて選んでいます。
           「% OFF」は確認済みのメーカー希望小売価格、またはPAR.が記録した直近30日の中央値との比較です。
         </p>
       </div>

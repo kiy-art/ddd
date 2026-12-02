@@ -29,7 +29,7 @@ const INITIAL_ROWS = 10;
 
 const POPULAR_TITLE = "ゴルフ用品 人気ランキング｜楽天の売れ筋と価格・買い時（毎日更新）";
 const POPULAR_DESCRIPTION =
-  "楽天市場のカテゴリ別売れ筋ランキングを毎日取得。価格とレビュー、PAR.の買い時判定もあわせて確認できます。";
+  "楽天市場のカテゴリ別売れ筋ランキングを1日1回取得。価格とレビュー、PAR.の買い時判定もあわせて確認できます。";
 
 // X posts link here as /popular?category=driver. The share image shows that
 // category's real top 3 (app/og/popular/route.tsx) instead of the plain default card.
@@ -185,7 +185,7 @@ export default async function PopularPage({
         eyebrow="人気"
         tone="gold"
         title="人気ランキング"
-        description={`楽天市場のカテゴリ別売れ筋ランキングを毎日取得して掲載しています。当サイト独自の順位ではありません。${
+        description={`楽天市場のカテゴリ別売れ筋ランキングを1日1回取得して掲載しています。当サイト独自の順位ではありません。${
           active ? `（ランキング取得：${fetchedLabel(active.fetched_at)}）` : ""
         }`}
         collageImages={active ? active.entries.slice(0, 6).map((e) => e.image_url) : []}
@@ -260,7 +260,7 @@ export default async function PopularPage({
             )}
 
             <p className="mt-6 text-sm leading-relaxed text-foreground/80">
-              順位・価格・レビューは楽天市場の売れ筋ランキングAPIから取得した時点の情報です（毎日更新）。価格・在庫は変動するため、購入前に販売ページでご確認ください。
+              順位・価格・レビューは楽天市場の売れ筋ランキングAPIから取得した時点の情報です（1日1回更新）。価格・在庫は変動するため、購入前に販売ページでご確認ください。
               ※広告・PRを含みます。リンク経由の購入により当サイトが紹介料を受け取ることがあります。
             </p>
             <p className="mt-2 text-[11px] text-foreground/40">
