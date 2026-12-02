@@ -1,0 +1,164 @@
+diff --git a/backend/app/routers/admin.py b/backend/app/routers/admin.py
+--- a/backend/app/routers/admin.py
++++ b/backend/app/routers/admin.py
+@@ -8,7 +8,7 @@
+ from sqlalchemy import select
+ from sqlalchemy.orm import Session
+ 
+-from app import brand_migration, category_migration, consumables_merchandiser, content_optimizer, crud, daily_report, discovery, image_backfill, kpi, model_grouping, models, pipeline, popularity, product_facts, progress, retention, schemas, self_heal, title_migration, x_post
++from app import brand_migration, category_migration, consumables_merchandiser, content_optimizer, crud, daily_report, discovery, image_backfill, kpi, model_grouping, models, pipeline, popularity, product_facts, product_url_migration, progress, retention, schemas, self_heal, title_migration, x_post
+ from app.auth import require_admin
+ from app.database import SessionLocal, get_db
+ 
+@@ -816,6 +816,25 @@
+         "plan_lines": result.plan_lines,
+     }
+ 
++
++@router.post("/run-product-url-migration")
++def run_product_url_migration(dry_run: bool = False, db: Session = Depends(get_db)):
++    """2026-12-02: empties product_url where it only repeats the page wrapped
++    in the product's own Rakuten affiliate link (pc=) or is an example.com
++    placeholder (app/product_url_migration.py), so no link without a reward
++    is left in the data. ?dry_run=true returns the plan without writing."""
++    result = product_url_migration.run_product_url_migration(db, apply=not dry_run)
++    if result.applied:
++        crud.create_error_log(db, source="product_url_migration", level="info", message="\n".join(result.plan_lines[:2]))
++    return {
++        "applied": result.applied,
++        "products_checked": result.products_checked,
++        "cleared": result.cleared,
++        "cleared_wrapped_rakuten": result.cleared_wrapped_rakuten,
++        "cleared_placeholder": result.cleared_placeholder,
++        "plan_lines": result.plan_lines,
++    }
++
+ 
+ @router.post("/run-brand-migration")
+ def run_brand_migration(dry_run: bool = False, db: Session = Depends(get_db)):
+diff --git a/backend/app/product_url_migration.py b/backend/app/product_url_migration.py
+new file mode 100644
+--- /dev/null
++++ b/backend/app/product_url_migration.py
+@@ -0,0 +1,76 @@
++"""2026-12-02: clears product_url on products where it carries no
++information of its own, so the "link with no reward" data count
++(Rakuten plain URL / example.com placeholder) drops to 0.
++
++Cleared only when product_url is
++  - exactly the page wrapped inside the product's own Rakuten affiliate
++    link (pc= parameter) - nothing is lost, discovery._plain_url_of reads
++    the same URL back out of affiliate_url (so duplicate detection keeps
++    working), and the storefront already hides that row
++    (shopRows.isRedundantPlainLink); or
++  - an example.com placeholder from the sample seed data.
++A real maker URL, or a Rakuten URL that differs from the wrapped one, is
++never touched.
++
++Same shape as app/category_migration.py: apply=False only builds the plan
++and writes nothing; running it twice is harmless (idempotent). Trigger:
++POST /admin/run-product-url-migration?dry_run=true first.
++"""
++
++import dataclasses
++import urllib.parse
++
++from sqlalchemy import select
++from sqlalchemy.orm import Session
++
++from app import discovery, models
++
++
++@dataclasses.dataclass
++class ProductUrlMigrationResult:
++    applied: bool
++    products_checked: int
++    cleared: int
++    cleared_wrapped_rakuten: int
++    cleared_placeholder: int
++    plan_lines: list[str]
++
++
++def _reason(product: models.Product) -> str | None:
++    url = product.product_url
++    if not url:
++        return None
++    host = (urllib.parse.urlparse(url).hostname or "").lower()
++    if host == "example.com" or host.endswith(".example.com"):
++        return "placeholder"
++    if host.endswith("rakuten.co.jp") and discovery._plain_url_of(product.affiliate_url) == url:
++        return "wrapped_rakuten"
++    return None
++
++
++def run_product_url_migration(db: Session, apply: bool) -> ProductUrlMigrationResult:
++    products = list(db.execute(select(models.Product).order_by(models.Product.id)).scalars().all())
++    targets = [(p, r) for p in products if (r := _reason(p))]
++    wrapped = sum(1 for _, r in targets if r == "wrapped_rakuten")
++    placeholder = len(targets) - wrapped
++    plan_lines = [
++        f"対象商品: {len(products)}件",
++        f"[product_url を空にする{'' if apply else '予定'}: {len(targets)}件]"
++        f"（アフィリエイトURLのpc=と同じ楽天URL {wrapped}件 / example.comの仮URL {placeholder}件）",
++    ]
++    for product, reason in targets:
++        plan_lines.append(f"  id={product.id} {reason}")
++        if apply:
++            product.product_url = None
++    if apply and targets:
++        db.commit()
++    if not targets:
++        plan_lines.append("  （変更が必要な商品はありません）")
++    return ProductUrlMigrationResult(
++        applied=apply,
++        products_checked=len(products),
++        cleared=len(targets),
++        cleared_wrapped_rakuten=wrapped,
++        cleared_placeholder=placeholder,
++        plan_lines=plan_lines,
++    )
+diff --git a/backend/tests/test_product_url_migration.py b/backend/tests/test_product_url_migration.py
+new file mode 100644
+--- /dev/null
++++ b/backend/tests/test_product_url_migration.py
+@@ -0,0 +1,40 @@
++from app import crud, models, product_url_migration, schemas
++
++WRAPPED = "https://item.rakuten.co.jp/shop/1/?rafcid=x"
++AFF = "https://hb.afl.rakuten.co.jp/ichiba/a.b.c.d/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fshop%2F1%2F%3Frafcid%3Dx&link_type=hybrid_url"
++
++
++def _product(db, name, product_url, affiliate_url=AFF):
++    p = crud.create_product(db, schemas.ProductCreate(name=name, brand="LITE", category="ball", initial_price=1500))
++    p.product_url = product_url
++    p.affiliate_url = affiliate_url
++    db.commit()
++    return p
++
++
++def test_dry_run_changes_nothing(db_session):
++    p = _product(db_session, "a", WRAPPED)
++    result = product_url_migration.run_product_url_migration(db_session, apply=False)
++    assert (result.applied, result.cleared, result.cleared_wrapped_rakuten) == (False, 1, 1)
++    db_session.refresh(p)
++    assert p.product_url == WRAPPED
++
++
++def test_apply_clears_only_redundant_urls_and_is_idempotent(db_session):
++    wrapped = _product(db_session, "a", WRAPPED)
++    placeholder = _product(db_session, "b", "https://example.com/products/x")
++    maker = _product(db_session, "c", "https://www.titleist.co.jp/pro-v1")
++    other_rakuten = _product(db_session, "d", "https://item.rakuten.co.jp/shop/2/")
++    empty = _product(db_session, "e", None)
++
++    result = product_url_migration.run_product_url_migration(db_session, apply=True)
++    assert (result.cleared, result.cleared_wrapped_rakuten, result.cleared_placeholder) == (2, 1, 1)
++    for p in (wrapped, placeholder, maker, other_rakuten, empty):
++        db_session.refresh(p)
++    assert wrapped.product_url is None and placeholder.product_url is None
++    assert maker.product_url == "https://www.titleist.co.jp/pro-v1"
++    assert other_rakuten.product_url == "https://item.rakuten.co.jp/shop/2/"
++    assert wrapped.affiliate_url == AFF  # the information is still recoverable
++
++    again = product_url_migration.run_product_url_migration(db_session, apply=True)
++    assert again.cleared == 0
