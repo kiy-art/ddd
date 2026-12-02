@@ -2,11 +2,41 @@ name: Daily price update
 
 on:
   schedule:
-    - cron: "0 21 * * *" # 06:00 JST
+    - cron: "0 21 * * *" # 06:00 JST (main)
+    # Backups (2026-12-02): GitHub starts scheduled runs 5-13 h late, and
+    # sometimes not at all (12/2 was not started by 00:05 JST). Off-the-hour
+    # minutes on purpose - :00 is the busiest time for the scheduler. The
+    # guard job below makes every extra start a no-op once the day's job has
+    # succeeded (or is running), so these cost nothing on a normal day.
+    - cron: "17 23 * * *" # 08:17 JST
+    - cron: "43 1 * * *" # 10:43 JST
+    - cron: "37 4 * * *" # 13:37 JST
   workflow_dispatch: {}
 
 jobs:
+  # Decides only whether this start is needed; touches GitHub's API, never
+  # the backend (so a skipped start does not wake Render or call Rakuten /
+  # Yahoo!). Fails open: if the check itself breaks, the job runs as before.
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Skip if today's (JST) daily job already succeeded or is running
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: bash .github/scripts/should-run-daily-job.sh
+
   update-prices:
+    needs: guard
+    if: ${{ !cancelled() && needs.guard.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     # The job itself runs server-side in the background (STEP66); this
     # workflow only starts it and then polls. Sized for a slow day's run
