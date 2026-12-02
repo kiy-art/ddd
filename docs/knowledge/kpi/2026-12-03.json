@@ -1,0 +1,147 @@
+{
+  "generated_at": "2026-12-02T15:03:04Z",
+  "catalog": {
+    "published_products": 508,
+    "products_total": 977,
+    "pending_review": 350,
+    "published_by_category": {
+      "glove": 61,
+      "ball": 125,
+      "rangefinder": 71,
+      "other": 8,
+      "putter": 42,
+      "wedge": 8,
+      "driver": 112,
+      "iron": 81
+    },
+    "with_image": 506
+  },
+  "shop_clicks": {
+    "total": 47,
+    "last_7d": 5,
+    "prev_7d": 4,
+    "last_30d": 15,
+    "last_7d_by_shop": {
+      "rakuten": 2,
+      "yahoo": 1,
+      "alpen": 1,
+      "amazon": 1
+    },
+    "last_7d_by_placement": {
+      "store_comparison": 3,
+      "guide_card": 1,
+      "popular_rakuten_ranking": 1
+    }
+  },
+  "partner_clicks": {
+    "total": 0,
+    "last_7d": 0,
+    "last_30d": 0,
+    "last_7d_by_placement": {}
+  },
+  "search_console": {
+    "snapshot_date": "2026-12-01",
+    "window_days": 3,
+    "pages_counted": 35,
+    "impressions": 59,
+    "clicks": 2,
+    "ctr": 0.0339,
+    "avg_position": 9.2
+  },
+  "ga4": {
+    "snapshot_date": "2026-12-01",
+    "window_days": 1,
+    "pages_counted": 8,
+    "pageviews": 15,
+    "key_pages": {
+      "/popular": 1,
+      "/deals": null,
+      "/guides/prime-appreciation-sale-2026-golf": null
+    }
+  },
+  "snapshot_page_limit": 100,
+  "price_alerts": {
+    "total": 3,
+    "notified": 2,
+    "visitor_email_enabled": false
+  },
+  "errors_last_7d": {
+    "info": 1198,
+    "error": 6,
+    "warning": 257
+  },
+  "last_daily_job": {
+    "at": "2026-12-01T10:16:31Z",
+    "summary": "日次更新ジョブ完了: 楽天更新722件/スキップ248件, Yahoo更新15件/スキップ955件, 新商品発見7件, 人気ランキング反映90件, 分析977件中AI再生成207件, 値下がり通知送信0件/スキップ0件, X投稿0件/スキップ1件"
+  },
+  "market": {
+    "basis": "newest price in the last 7 days vs the newest price 23-37 days ago (published products only)",
+    "by_category": {
+      "ball": {
+        "compared": 94,
+        "down": 20,
+        "up": 14,
+        "flat": 60,
+        "median_change_pct": 0.0
+      },
+      "driver": {
+        "compared": 95,
+        "down": 10,
+        "up": 3,
+        "flat": 82,
+        "median_change_pct": 0.0
+      },
+      "glove": {
+        "compared": 56,
+        "down": 9,
+        "up": 2,
+        "flat": 45,
+        "median_change_pct": 0.0
+      },
+      "iron": {
+        "compared": 52,
+        "down": 9,
+        "up": 6,
+        "flat": 37,
+        "median_change_pct": 0.0
+      },
+      "other": {
+        "compared": 7,
+        "down": 0,
+        "up": 0,
+        "flat": 7,
+        "median_change_pct": 0.0
+      },
+      "putter": {
+        "compared": 16,
+        "down": 2,
+        "up": 0,
+        "flat": 14,
+        "median_change_pct": 0.0
+      },
+      "rangefinder": {
+        "compared": 60,
+        "down": 3,
+        "up": 7,
+        "flat": 50,
+        "median_change_pct": 0.0
+      },
+      "wedge": {
+        "compared": 8,
+        "down": 0,
+        "up": 0,
+        "flat": 8,
+        "median_change_pct": 0.0
+      }
+    },
+    "new_products_30d": {
+      "glove": 6,
+      "rangefinder": 12,
+      "putter": 23,
+      "driver": 12,
+      "ball": 23,
+      "iron": 24
+    }
+  },
+  "optimization_actions_last_30d": []
+}
