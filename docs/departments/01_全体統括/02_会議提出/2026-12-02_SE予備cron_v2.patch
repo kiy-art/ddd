@@ -1,0 +1,170 @@
+diff --git a/.github/scripts/should-run-daily-job.sh b/.github/scripts/should-run-daily-job.sh
+new file mode 100755
+index 0000000..26547a2
+--- /dev/null
++++ b/.github/scripts/should-run-daily-job.sh
+@@ -0,0 +1,66 @@
++#!/usr/bin/env bash
++# Decides whether this start of the "Daily price update" workflow is needed.
++# Writes skip=true|false to $GITHUB_OUTPUT. Never calls the backend.
++#
++# Skip (skip=true) when, for the same JST calendar day, another run of this
++# workflow has
++#   - a finished "update-prices" job with conclusion success, or
++#   - an "update-prices" job still queued/running AND an older run id
++#     (the older run wins, so two simultaneous guards never both skip), or
++#   - already failed MAX_FAILED times (default 2): stop retrying and leave the
++#     failure visible instead of burning more Rakuten / Yahoo! API calls.
++# Manual starts (workflow_dispatch) always run. If the GitHub API call fails
++# the answer is skip=false (fail open = the old behaviour).
++set -u
++event="${EVENT_NAME:-schedule}"
++out="${GITHUB_OUTPUT:-/dev/stdout}"
++emit() { echo "skip=$1" >> "$out"; }
++
++if [ "$event" != "schedule" ]; then
++  echo "event=$event: manual/other start always runs"
++  emit false
++  exit 0
++fi
++
++today="${TODAY_JST:-$(TZ=Asia/Tokyo date +%F)}"
++cur="${GITHUB_RUN_ID:?GITHUB_RUN_ID is required}"
++max_failed="${MAX_FAILED:-2}"
++repo="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}"
++
++runs=$(gh api "repos/${repo}/actions/workflows/update-prices.yml/runs?per_page=30" \
++  --jq '.workflow_runs[] | [.id, (.run_started_at // .created_at)] | @tsv') || {
++  echo "could not list runs; running (fail open)"
++  emit false
++  exit 0
++}
++
++ok=0; busy=0; failed=0
++while IFS=$'\t' read -r id ts; do
++  [ -n "${id:-}" ] || continue
++  [ "$id" = "$cur" ] && continue
++  [ "$(TZ=Asia/Tokyo date -d "$ts" +%F 2>/dev/null)" = "$today" ] || continue
++  jobs=$(gh api "repos/${repo}/actions/runs/${id}/jobs" \
++    --jq '.jobs[] | select(.name=="update-prices") | [.status, (.conclusion // "")] | @tsv') || continue
++  while IFS=$'\t' read -r st con; do
++    case "$st" in
++      completed)
++        case "$con" in
++          success) ok=$((ok + 1)) ;;
++          failure|timed_out) failed=$((failed + 1)) ;;
++        esac ;;
++      queued|in_progress|waiting|pending)
++        [ "$id" -lt "$cur" ] && busy=$((busy + 1)) ;;
++    esac
++  done <<< "$jobs"
++done <<< "$runs"
++
++echo "JST date $today: succeeded=$ok running_older=$busy failed=$failed (max_failed=$max_failed)"
++if [ "$ok" -gt 0 ]; then
++  echo "already succeeded today -> skip"; emit true
++elif [ "$busy" -gt 0 ]; then
++  echo "an older run is already working on it -> skip"; emit true
++elif [ "$failed" -ge "$max_failed" ]; then
++  echo "failed $failed times today; not retrying more -> skip"; emit true
++else
++  emit false
++fi
+diff --git a/.github/scripts/test_should_run_daily_job.sh b/.github/scripts/test_should_run_daily_job.sh
+new file mode 100755
+index 0000000..02576c8
+--- /dev/null
++++ b/.github/scripts/test_should_run_daily_job.sh
+@@ -0,0 +1,45 @@
++#!/usr/bin/env bash
++# Offline test for should-run-daily-job.sh (a fake `gh` stands in for GitHub).
++# Run: bash .github/scripts/test_should_run_daily_job.sh
++set -u
++here="$(cd "$(dirname "$0")" && pwd)"
++tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
++cat > "$tmp/gh" <<'FAKE'
++#!/usr/bin/env bash
++case "$*" in
++  *"/jobs"*) id=$(echo "$*" | sed -E 's#.*/runs/([0-9]+)/jobs.*#\1#'); v="FAKE_JOBS_$id"; printf '%s\n' "${!v:-}" ;;
++  *) printf '%s\n' "${FAKE_RUNS:-}" ;;
++esac
++FAKE
++chmod +x "$tmp/gh"
++fail=0
++run() { # name expected event
++  : > "$tmp/out"
++  PATH="$tmp:$PATH" GITHUB_OUTPUT="$tmp/out" GITHUB_RUN_ID=100 GITHUB_REPOSITORY=o/r \
++    TODAY_JST=2026-12-02 EVENT_NAME="${3:-schedule}" bash "$here/should-run-daily-job.sh" > /dev/null
++  got=$(cat "$tmp/out")
++  if [ "$got" = "skip=$2" ]; then echo "ok   $1"; else echo "FAIL $1 (got '$got', want skip=$2)"; fail=1; fi
++}
++T=$'\t'
++export FAKE_RUNS=""
++run "no other runs" false
++export FAKE_RUNS="90${T}2026-12-02T01:00:00Z" FAKE_JOBS_90="completed${T}success"
++run "success today (JST 10:00)" true
++export FAKE_RUNS="90${T}2026-12-01T09:44:00Z" FAKE_JOBS_90="completed${T}success"
++run "success yesterday JST 18:44 does not count" false
++export FAKE_RUNS="90${T}2026-12-01T15:30:00Z" FAKE_JOBS_90="completed${T}success"
++run "UTC 12/1 15:30 = JST 12/2 00:30 counts as today" true
++export FAKE_RUNS="90${T}2026-12-02T01:00:00Z" FAKE_JOBS_90="in_progress${T}"
++run "older run in progress" true
++export FAKE_RUNS="110${T}2026-12-02T01:00:00Z" FAKE_JOBS_110="in_progress${T}"
++run "newer run in progress (older wins, we go)" false
++export FAKE_RUNS="90${T}2026-12-02T01:00:00Z" FAKE_JOBS_90="completed${T}skipped"
++run "skipped job is not a success" false
++export FAKE_RUNS="90${T}2026-12-02T01:00:00Z" FAKE_JOBS_90="completed${T}failure"
++run "one failure today -> retry" false
++export FAKE_RUNS="90${T}2026-12-02T01:00:00Z
++80${T}2026-12-01T23:00:00Z" FAKE_JOBS_90="completed${T}failure" FAKE_JOBS_80="completed${T}failure"
++run "two failures today -> stop" true
++export FAKE_RUNS="90${T}2026-12-02T01:00:00Z" FAKE_JOBS_90="completed${T}success"
++run "manual start always runs" false workflow_dispatch
++exit $fail
+diff --git a/.github/workflows/update-prices.yml b/.github/workflows/update-prices.yml
+index 81737a0..224df6d 100644
+--- a/.github/workflows/update-prices.yml
++++ b/.github/workflows/update-prices.yml
+@@ -2,11 +2,41 @@ name: Daily price update
+ 
+ on:
+   schedule:
+-    - cron: "0 21 * * *" # 06:00 JST
++    - cron: "0 21 * * *" # 06:00 JST (main)
++    # Backups (2026-12-02): GitHub starts scheduled runs 5-13 h late, and
++    # sometimes not at all (12/2 was not started by 00:05 JST). Off-the-hour
++    # minutes on purpose - :00 is the busiest time for the scheduler. The
++    # guard job below makes every extra start a no-op once the day's job has
++    # succeeded (or is running), so these cost nothing on a normal day.
++    - cron: "17 23 * * *" # 08:17 JST
++    - cron: "43 1 * * *" # 10:43 JST
++    - cron: "37 4 * * *" # 13:37 JST
+   workflow_dispatch: {}
+ 
+ jobs:
++  # Decides only whether this start is needed; touches GitHub's API, never
++  # the backend (so a skipped start does not wake Render or call Rakuten /
++  # Yahoo!). Fails open: if the check itself breaks, the job runs as before.
++  guard:
++    runs-on: ubuntu-latest
++    timeout-minutes: 5
++    permissions:
++      actions: read
++      contents: read
++    outputs:
++      skip: ${{ steps.check.outputs.skip }}
++    steps:
++      - uses: actions/checkout@v4
++      - name: Skip if today's (JST) daily job already succeeded or is running
++        id: check
++        env:
++          GH_TOKEN: ${{ github.token }}
++          EVENT_NAME: ${{ github.event_name }}
++        run: bash .github/scripts/should-run-daily-job.sh
++
+   update-prices:
++    needs: guard
++    if: ${{ !cancelled() && needs.guard.outputs.skip != 'true' }}
+     runs-on: ubuntu-latest
+     # The job itself runs server-side in the background (STEP66); this
+     # workflow only starts it and then polls. Sized for a slow day's run
