@@ -1,0 +1,65 @@
+diff -u -r a/backend/app/pipeline.py b/backend/app/pipeline.py
+--- a/backend/app/pipeline.py	2026-12-10 15:09:14.740248359 +0000
++++ b/backend/app/pipeline.py	2026-12-10 15:09:14.741166026 +0000
+@@ -427,6 +427,7 @@
+                 db,
+                 source="price_fetch",
+                 message=f"Yahoo: quota exhausted, stopping ({remaining} product(s) skipped this run): {exc}",
++                level="warning",  # self-resolving daily quota, not a bug: keep it out of the error KPI (self_heal still reads it)
+             )
+             skipped += remaining
+             if on_progress is not None:
+diff -u -r a/backend/app/self_heal.py b/backend/app/self_heal.py
+--- a/backend/app/self_heal.py	2026-12-10 15:09:14.741372408 +0000
++++ b/backend/app/self_heal.py	2026-12-10 15:09:14.741537995 +0000
+@@ -45,7 +45,7 @@
+ import time
+ from collections.abc import Callable
+ 
+-from sqlalchemy import select
++from sqlalchemy import or_, select
+ from sqlalchemy.orm import Session
+ 
+ from app import consumables_merchandiser, crud, models, pipeline, popularity
+@@ -265,7 +265,12 @@
+     errors = list(
+         db.execute(
+             select(models.ErrorLog)
+-            .where(models.ErrorLog.id > since_id, models.ErrorLog.level == "error", models.ErrorLog.source != SOURCE)
++            .where(
++                models.ErrorLog.id > since_id,
++                # the Yahoo quota-stop row is logged as a warning (it resets by itself) but is still reported here
++                or_(models.ErrorLog.level == "error", models.ErrorLog.message.like("Yahoo: quota exhausted%")),
++                models.ErrorLog.source != SOURCE,
++            )
+             .order_by(models.ErrorLog.id.asc())
+         ).scalars().all()
+     )
+diff -u -r a/backend/tests/test_pipeline.py b/backend/tests/test_pipeline.py
+--- a/backend/tests/test_pipeline.py	2026-12-10 15:09:14.741644367 +0000
++++ b/backend/tests/test_pipeline.py	2026-12-10 15:09:14.741798421 +0000
+@@ -288,6 +288,7 @@
+     error_logs = crud.list_error_logs(db_session)
+     quota_logs = [log for log in error_logs if "quota exhausted" in log.message]
+     assert len(quota_logs) == 1
++    assert quota_logs[0].level == "warning"  # not counted in the weekly error KPI
+ 
+ 
+ def test_fetch_yahoo_prices_rejects_implausible_price(db_session, monkeypatch):
+diff -u -r a/backend/tests/test_self_heal.py b/backend/tests/test_self_heal.py
+--- a/backend/tests/test_self_heal.py	2026-12-10 15:09:14.741856888 +0000
++++ b/backend/tests/test_self_heal.py	2026-12-10 15:09:14.741942477 +0000
+@@ -152,6 +152,13 @@
+     assert "明日自動で再開" in result.summary
+ 
+ 
++def test_quota_warning_row_is_still_reported(db_session, monkeypatch):
++    _log(db_session, "price_fetch", "Yahoo: quota exhausted, stopping (40 product(s) skipped this run): 429", level="warning")
++    monkeypatch.setattr(pipeline, "fetch_yahoo_prices", _Recorder((0, 0)))
++    result = self_heal.heal(db_session, since_id=0)
++    assert result.quota_limited == ["価格取得（Yahoo!）"]
++
++
+ def test_product_retries_are_capped(db_session, monkeypatch):
+     for i in range(self_heal.MAX_PRODUCT_RETRIES + 3):
+         product = _product(db_session, f"P{i}")
