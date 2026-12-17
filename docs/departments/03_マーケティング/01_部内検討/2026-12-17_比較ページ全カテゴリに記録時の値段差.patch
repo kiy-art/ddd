@@ -1,0 +1,19 @@
+--- a/frontend/app/compare/[pair]/page.tsx
++++ b/frontend/app/compare/[pair]/page.tsx
+@@ -126,10 +126,12 @@
+   const prices =
+     a.current_price !== null && b.current_price !== null ? `現在価格は${yen(a.current_price)}と${yen(b.current_price)}。` : "";
+   let description = `${nameA}と${nameB}の違いを、対象レベル・タイプ・スペック・価格推移・買い時スコアで比較。${prices}楽天市場の価格は1日1回、Yahoo!ショッピングは取得できた時点で更新しています。`;
+-  // P-019: ball-vs-ball pages only - the recorded price gap and, around the
+-  // event, Rakuten Super SALE (lib/compareSeo.ts; the sale word removes
+-  // itself after 12/11 1:59). Other categories keep the wording above.
+-  if (a.category === "ball") {
++  // P-019 (EXP-054) widened to every category (マーケ 2026-12-17): the
++  // recorded price gap and record date replace "現在価格は" (prices are
++  // recorded once a day, so "現在" can be stale). The sale word stays off
++  // after 12/11 1:59 (salePhase returns null). The wording above is the
++  // fallback only when no product is loaded with a category.
++  if (a.category) {
+     const now = Date.now();
+     const gap = recordedGap(a, b, now);
+     const phase = salePhase(now);

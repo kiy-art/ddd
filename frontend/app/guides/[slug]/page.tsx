@@ -30,6 +30,19 @@ async function loadFeaturedProducts(
         .map((product) => ({ product }));
     }
 
+    if (featured.kind === "slugs" && featured.slugs) {
+      const found = await Promise.all(
+        featured.slugs.slice(0, limit).map(async (slug) => {
+          try {
+            return await getProduct(slug);
+          } catch {
+            return null;
+          }
+        })
+      );
+      return found.filter((p): p is NonNullable<typeof p> => p !== null).map((product) => ({ product }));
+    }
+
     if (featured.kind === "price_drops") {
       // Category-less guides (the sale guide, P-015): only products whose
       // previous price held for several records and then fell, checked against

@@ -9,8 +9,9 @@ export interface GuideSection {
 // lib/deals.ts's computeDeals()) so a "特集" guide is a curated entry point
 // into real data, not a separate source of truth.
 export interface GuideFeatured {
-  kind: "top_buy_signal" | "price_drops";
-  category?: string; // required for "top_buy_signal", ignored for "price_drops"
+  kind: "top_buy_signal" | "price_drops" | "slugs";
+  category?: string; // required for "top_buy_signal", ignored for "price_drops"/"slugs"
+  slugs?: string[]; // required for "slugs": hand-picked product slugs (P-020), shown in this order; unavailable ones are skipped
   heading: string;
   limit?: number; // defaults to 6
 }
@@ -183,6 +184,9 @@ export const GUIDES: Guide[] = [
     updatedAt: "2026-11-23", // 11/22 P-012: title・descriptionのみ変更(値下がりの記録なしのため値下がり幅は書かない)
     relatedCategories: ["driver", "iron"],
     pinned: true,
+    // 2026-12-17 (SE, P-020): 旧ZXi(商品コードに25が付くTRドライバー)のカード+店ボタン(placement=guide_card)。
+    // アイアンのZXi5/ZXi7は価格が新ZXiの希望小売価格と同じで新旧を判別できないため置かない(未確認)。
+    featured: { kind: "slugs", slugs: ["srixon-dunlop-srixon-zxi-tr-ventus-zxi6-25zxitrov6w"], heading: "PAR.に掲載中のスリクソン ZXi TR ドライバー（型番 25ZXITR…）" },
     sections: [
       {
         heading: "先に結論：仕様が決まっているなら価格の推移を見て、迷うなら試打が先",
