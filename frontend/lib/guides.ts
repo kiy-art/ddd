@@ -80,11 +80,11 @@ export const GUIDES: Guide[] = [
   // reduced to one past-tense reference section. Do not add forecast dates (e.g. "例年1月3日") as this year's schedule.
   {
     slug: "prime-appreciation-sale-2026-golf",
-    title: "年末年始・初売りのゴルフ用品｜セールの日程と値段の確かめ方",
+    title: "Yahoo!ショッピングの超PayPay祭（12/18〜20）と年末年始・初売りのゴルフ用品｜セールの日程と値段の確かめ方",
     description:
-      "年末年始・初売りのセールの日程は、各社の公式発表で確認できたものだけを確認日つきで載せ、まだ発表されていないものは「未発表」と書いています。PAR.が1日1回記録する楽天市場の価格で、セール前の値段を控えて比べる手順もまとめました。",
+      "Yahoo!ショッピングの超PayPay祭は、LINEヤフーの発表によると12月18日（金）0時〜20日（日）25時59分の開催です。年末年始・初売りのセールの日程は、各社の公式発表で確認できたものだけを確認日つきで載せ、まだ発表されていないものは「未発表」と書いています。PAR.が1日1回記録する楽天市場の価格で、セール前の値段を控えて比べる手順もまとめました。",
     publishedAt: "2026-11-08",
-    updatedAt: "2026-12-11", // 12/11 P-018 v2 year-end / New Year retitle (Yahoo! 超PayPay祭 12/18 added, Rakuten SS section removed); earlier: 11/30 Yahoo! BF past tense, 11/28 P-016 Rakuten SS, 11/25 P-013 Amazon-first, 11/22 Yahoo dates, P-010, EXP-026, EXP-028
+    updatedAt: "2026-12-18", // 12/18 P-021 title/description lead with Yahoo! 超PayPay祭 12/18-20 (TODO after 2026-12-21 1:59 JST: drop it from title/description); 12/11 P-018 v2 year-end / New Year retitle (Yahoo! 超PayPay祭 12/18 added, Rakuten SS section removed); earlier: 11/30 Yahoo! BF past tense, 11/28 P-016 Rakuten SS, 11/25 P-013 Amazon-first, 11/22 Yahoo dates, P-010, EXP-026, EXP-028
     relatedCategories: ["ball", "glove", "rangefinder", "driver"],
     featured: { kind: "price_drops", heading: "楽天市場の価格（PAR.の記録）で直近に値下がりした商品（Amazonの価格ではありません）" },
     sections: [
