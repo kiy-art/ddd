@@ -1,0 +1,157 @@
+diff --git a/frontend/app/guides/[slug]/page.tsx b/frontend/app/guides/[slug]/page.tsx
+index 4a94b0d..4f5eda2 100644
+--- a/frontend/app/guides/[slug]/page.tsx
++++ b/frontend/app/guides/[slug]/page.tsx
+@@ -5,7 +5,15 @@ import { notFound } from "next/navigation";
+ import FadeIn from "@/components/FadeIn";
+ import ProductCard from "@/components/ProductCard";
+ import { CATEGORY_LABELS, Product, getCategoryProducts, getProduct, getProducts } from "@/lib/api";
+-import { computeDeals, dropLabel, heldThenDropped, spreadByCategory, stableDealCandidates } from "@/lib/deals";
++import {
++  Deal,
++  computeDeals,
++  dropLabel,
++  heldThenDropped,
++  recordedRecently,
++  spreadByCategory,
++  stableDealCandidates,
++} from "@/lib/deals";
+ import { GUIDES, Guide, getGuideBySlug } from "@/lib/guides";
+ import { SITE_URL } from "@/lib/siteUrl";
+ import PrNotice from "@/components/PrNotice";
+@@ -14,6 +22,26 @@ import GuideEndShops from "@/components/GuideEndShops";
+ export const revalidate = 0;
+ 
+ const DEFAULT_FEATURED_LIMIT = 6;
++const DROPS_LIMIT = 3;
++
++/** Steady-then-dropped products across categories (P-015 selection). */
++async function loadStableDrops(limit: number): Promise<Deal[]> {
++  const candidates = stableDealCandidates(await getProducts({ limit: 300 }));
++  const checked = await Promise.all(
++    candidates.map(async (deal) => {
++      try {
++        const { price_history } = await getProduct(deal.product.slug);
++        return recordedRecently(price_history) && heldThenDropped(price_history) ? deal : null;
++      } catch {
++        return null;
++      }
++    })
++  );
++  return spreadByCategory(
++    checked.filter((d): d is Deal => d !== null),
++    limit
++  );
++}
+ 
+ async function loadFeaturedProducts(
+   featured: Guide["featured"]
+@@ -53,21 +81,7 @@ async function loadFeaturedProducts(
+       if (featured.category) {
+         deals = computeDeals(await getCategoryProducts(featured.category)).slice(0, limit);
+       } else {
+-        const candidates = stableDealCandidates(await getProducts({ limit: 300 }));
+-        const checked = await Promise.all(
+-          candidates.map(async (deal) => {
+-            try {
+-              const detail = await getProduct(deal.product.slug);
+-              return heldThenDropped(detail.price_history) ? deal : null;
+-            } catch {
+-              return null;
+-            }
+-          })
+-        );
+-        deals = spreadByCategory(
+-          checked.filter((d): d is NonNullable<typeof d> => d !== null),
+-          limit
+-        );
++        deals = await loadStableDrops(limit);
+       }
+       return deals.map((deal) => ({ product: deal.product, caption: dropLabel(deal) }));
+     }
+@@ -106,7 +120,11 @@ export default async function GuidePage({ params }: { params: Promise<Params> })
+   const guide = await getGuideBySlug(slug);
+   if (!guide) notFound();
+ 
+-  const featuredProducts = await loadFeaturedProducts(guide.featured);
++  const [featuredProducts, drops] = await Promise.all([
++    loadFeaturedProducts(guide.featured),
++    // A failed fetch only hides this extra block; the rest of the page stays.
++    guide.featured?.dropsHeading ? loadStableDrops(DROPS_LIMIT).catch(() => []) : Promise.resolve([]),
++  ]);
+ 
+   const siteUrl = SITE_URL;
+   const url = `${siteUrl}/guides/${guide.slug}`;
+@@ -154,6 +172,24 @@ export default async function GuidePage({ params }: { params: Promise<Params> })
+         )}
+       </div>
+ 
++      {guide.featured?.dropsHeading && drops.length > 0 && (
++        <div className="mt-10">
++          <h2 className="font-display text-xl font-semibold text-foreground">{guide.featured.dropsHeading}</h2>
++          <p className="mt-3 text-xs text-foreground/60">
++            PAR.が記録した前回の価格との比較です。今後の値下がりや、ほかの店舗より安いことを保証するものではありません。
++          </p>
++          <PrNotice className="mt-6" />
++          <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2">
++            {drops.map((deal) => (
++              <div key={deal.product.id} className="flex flex-col gap-2">
++                <span className="px-1 text-xs font-semibold text-brand dark:text-brand-light">{dropLabel(deal)}</span>
++                <ProductCard product={deal.product} listSource={`guide:${guide.slug}:drops`} placement="guide_card" />
++              </div>
++            ))}
++          </div>
++        </div>
++      )}
++
+       {guide.featured && (
+         <div className="mt-10">
+           <h2 className="font-display text-xl font-semibold text-foreground">{guide.featured.heading}</h2>
+diff --git a/frontend/lib/deals.ts b/frontend/lib/deals.ts
+index f8f71da..9614cd2 100644
+--- a/frontend/lib/deals.ts
++++ b/frontend/lib/deals.ts
+@@ -54,6 +54,19 @@ export const STABLE_LOOKBACK_DAYS = 30;
+ export const STABLE_MAX_PER_CATEGORY = 2;
+ /** How many candidates get a history check (one detail request each). */
+ export const STABLE_MAX_CANDIDATES = 12;
++/** The latest record must be this new: a product whose price has not been
++ * fetched for weeks would otherwise stay listed with an old drop (2026-12-24:
++ * an iron set last recorded on 11/28). */
++export const STABLE_MAX_AGE_DAYS = 3;
++
++/** True when the newest record is within STABLE_MAX_AGE_DAYS of `now`.
++ * recorded_at is naive UTC (no timezone suffix). */
++export function recordedRecently(history: PriceHistoryItem[], now: number = Date.now()): boolean {
++  return history.some((x) => {
++    const at = new Date(/Z$|[+-]\d{2}:\d{2}$/.test(x.recorded_at) ? x.recorded_at : `${x.recorded_at}Z`);
++    return now - at.getTime() <= STABLE_MAX_AGE_DAYS * 86400000;
++  });
++}
+ 
+ /** Candidates for the guide slot (no history yet): a 3-25% drop vs the previous
+  * record, largest first, one per product name so the same model listed twice
+diff --git a/frontend/lib/guides.ts b/frontend/lib/guides.ts
+index 951dc3f..9f24c4f 100644
+--- a/frontend/lib/guides.ts
++++ b/frontend/lib/guides.ts
+@@ -14,6 +14,7 @@ export interface GuideFeatured {
+   slugs?: string[]; // required for "slugs": hand-picked product slugs (P-020), shown in this order; unavailable ones are skipped
+   heading: string;
+   limit?: number; // defaults to 6
++  dropsHeading?: string; // P-023: up to 3 "steady, then lower" cards above the block; hidden when none
+ }
+ 
+ export interface Guide {
+@@ -423,9 +424,9 @@ export const GUIDES: Guide[] = [
+     description:
+       "ゴルフクラブが安くなりやすい時期（年末年始・新モデル発売後・決算期）の傾向と、PAR.が1日1回記録する楽天市場の価格で見た実際の動き。2026年11月のセールと重なる集計でも、ドライバーの約8割は1か月前と価格が変わっていませんでした。",
+     publishedAt: "2026-09-22",
+-    updatedAt: "2026-12-01",
++    updatedAt: "2026-12-25",
+     relatedCategories: ["driver", "iron"],
+-    featured: { kind: "top_buy_signal", category: "driver", heading: "買い時スコアが高いドライバー（PAR.の価格記録から）" },
++    featured: { kind: "top_buy_signal", category: "driver", heading: "買い時スコアが高いドライバー（PAR.の価格記録から）", dropsHeading: "同じ値段が続いたあと、値下がりした用品（楽天市場・PAR.の記録）" },
+     sections: [
+       {
+         heading: "結論：時期より「その商品の価格の記録」で決める",

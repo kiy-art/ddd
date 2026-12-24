@@ -68,6 +68,7 @@ function PickCard({ pick, placement }: { pick: ConsumablePick; placement: string
         {pick.discount_badge && (
           <span className="absolute left-3 top-3 rounded-full bg-sale px-3 py-1.5 font-num text-sm font-bold tracking-tight text-white shadow-[0_8px_20px_-10px_rgba(194,65,45,0.9)]">
             {pick.discount_badge}
+            {pick.reference_label && <span className="block text-[10px] font-medium">{pick.reference_label}比</span>}
           </span>
         )}
       </div>

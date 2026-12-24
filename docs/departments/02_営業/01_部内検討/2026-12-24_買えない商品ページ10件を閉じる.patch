@@ -1,0 +1,16 @@
+diff --git a/frontend/app/products/[slug]/page.tsx b/frontend/app/products/[slug]/page.tsx
+index 010449e..051dba5 100644
+--- a/frontend/app/products/[slug]/page.tsx
++++ b/frontend/app/products/[slug]/page.tsx
+@@ -156,7 +156,10 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
+ export default async function ProductPage({ params }: { params: Promise<Params> }) {
+   const { slug } = await params;
+   const product = await loadProduct(slug);
+-  if (!product) notFound();
++  // 2026-12-24 (営業): every product the site lists has a Rakuten affiliate
++  // link. The few without one (old sample rows) show a price with no source
++  // and no rewarded button for that item, so they are not served.
++  if (!product || !product.affiliate_url) notFound();
+ 
+   const hasReliableTrend = product.buy_score !== "insufficient_data" && product.history_span_days >= THIN_DATA_DAYS;
+   const fallbackScore = hasReliableTrend

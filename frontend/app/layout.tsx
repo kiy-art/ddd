@@ -91,7 +91,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <SiteNav>
           <main className="flex-1">{children}</main>
 
-          <footer className="border-t border-border bg-background px-6 py-14 text-sm text-foreground/50">
+          <footer className="border-t border-border bg-background px-6 py-14 text-sm text-foreground/70">
             <div className="mx-auto flex max-w-5xl flex-col gap-8">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                 <Logo className="text-foreground" />
@@ -134,7 +134,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 Amazonのアソシエイトとして、PAR.は適格販売により収入を得ています。本サイトはアフィリエイトプログラムを利用して収益を得ています。価格・在庫は変動する可能性が
                 あるため、購入前に販売元サイトで最新情報をご確認ください。
               </p>
-              <p className="text-xs text-foreground/30">© {new Date().getFullYear()} {SITE_NAME}</p>
+              <p className="text-xs text-foreground/70">© {new Date().getFullYear()} {SITE_NAME}</p>
             </div>
           </footer>
         </SiteNav>
