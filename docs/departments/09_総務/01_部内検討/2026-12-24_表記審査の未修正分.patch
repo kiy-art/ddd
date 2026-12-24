@@ -1,0 +1,158 @@
+diff --git a/frontend/app/brand/[brand]/page.tsx b/frontend/app/brand/[brand]/page.tsx
+index 614f053..326c840 100644
+--- a/frontend/app/brand/[brand]/page.tsx
++++ b/frontend/app/brand/[brand]/page.tsx
+@@ -128,7 +128,7 @@ export default async function BrandPage({ params }: { params: Promise<Params> })
+         {priceStats && priceStats.reliable_count > 0 && priceStats.biggest_decline && (
+           <div className="mt-8 rounded-2xl border border-border bg-background p-5">
+             <span className="text-xs font-medium uppercase tracking-widest text-foreground/40">
+-              一番お得なモデル
++              30日平均比の下がり幅が最も大きいモデル
+             </span>
+             <p className="mt-1.5 font-display text-lg font-semibold leading-snug text-foreground">
+               <Link href={`/products/${priceStats.biggest_decline.product_slug}`} className="hover:text-brand">
+diff --git a/frontend/app/layout.tsx b/frontend/app/layout.tsx
+index bef00d7..16f0ab7 100644
+--- a/frontend/app/layout.tsx
++++ b/frontend/app/layout.tsx
+@@ -91,7 +91,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
+         <SiteNav>
+           <main className="flex-1">{children}</main>
+ 
+-          <footer className="border-t border-border bg-background px-6 py-14 text-sm text-foreground/50">
++          <footer className="border-t border-border bg-background px-6 py-14 text-sm text-foreground/70">
+             <div className="mx-auto flex max-w-5xl flex-col gap-8">
+               <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                 <Logo className="text-foreground" />
+@@ -134,7 +134,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
+                 Amazonのアソシエイトとして、PAR.は適格販売により収入を得ています。本サイトはアフィリエイトプログラムを利用して収益を得ています。価格・在庫は変動する可能性が
+                 あるため、購入前に販売元サイトで最新情報をご確認ください。
+               </p>
+-              <p className="text-xs text-foreground/30">© {new Date().getFullYear()} {SITE_NAME}</p>
++              <p className="text-xs text-foreground/70">© {new Date().getFullYear()} {SITE_NAME}</p>
+             </div>
+           </footer>
+         </SiteNav>
+diff --git a/frontend/app/products/[slug]/page.tsx b/frontend/app/products/[slug]/page.tsx
+index 010449e..8270e14 100644
+--- a/frontend/app/products/[slug]/page.tsx
++++ b/frontend/app/products/[slug]/page.tsx
+@@ -402,14 +402,14 @@ export default async function ProductPage({ params }: { params: Promise<Params>
+                     : null
+               )}
+               price={displayPrice}
+-              priceNote={`${comparedOffers ? `${shopOffers.length}店舗の最安${lowestOffer ? `（${lowestOffer.label}）` : ""}` : "現在価格"}${product.category === "iron" ? "・5〜6本セット" : ""}`}
++              priceNote={`${comparedOffers ? `楽天・Yahoo!の${shopOffers.length}店で最安${lowestOffer ? `（${lowestOffer.label}）` : ""}` : "現在価格"}${product.category === "iron" ? "・5〜6本セット" : ""}`}
+               chips={[
+                 ...(hasReliableTrend && product.price_change_percent !== null && product.price_change_percent !== 0
+                   ? [{ text: `30日平均より${product.price_change_percent > 0 ? "+" : ""}${product.price_change_percent}%`, good: product.price_change_percent < 0 }]
+                   : []),
+                 ...(msrpPct !== null ? [{ text: `定価より${msrpPct > 0 ? "+" : ""}${msrpPct}%`, good: msrpPct < 0 }] : []),
+                 ...(product.lowest_price !== null && product.current_price !== null && product.current_price <= product.lowest_price
+-                  ? [{ text: "過去最安", good: true }]
++                  ? [{ text: "当サイトの記録で最安", good: true }]
+                   : []),
+               ]}
+               caution={needsPriceCaution}
+@@ -458,7 +458,7 @@ export default async function ProductPage({ params }: { params: Promise<Params>
+               <div className="flex items-baseline justify-between gap-3">
+                 <span className="text-xs text-foreground/45">
+                   {comparedOffers && lowestOffer
+-                    ? `現在の最安値（${lowestOffer.label}${lowestAt ? `・${lowestAt}時点` : "・当サイト取得の価格"}）`
++                    ? `楽天・Yahoo!の比較で最安（${lowestOffer.label}${lowestAt ? `・${lowestAt}時点` : "・当サイト取得の価格"}）`
+                     : !lowestOffer && primaryShop?.stale
+                       ? `最後に取得した価格（${primaryShop.ageDays ?? "?"}日前）`
+                       : "現在価格"}
+@@ -586,11 +586,8 @@ export default async function ProductPage({ params }: { params: Promise<Params>
+                   </TrackedCta>
+                 )}
+               </div>
+-              {/* 2026-10-30: kept visible (広告であることは目立つ位置に必要), shortened to two lines. */}
+-              <p className="flex items-start gap-2 text-xs leading-relaxed text-foreground/70">
+-                <span className="shrink-0 rounded border border-foreground/30 px-1.5 py-0.5 text-[10px] font-semibold text-foreground/70">PR</span>
+-                <span>広告を含みます。リンク経由の購入で当サイトが紹介料を受け取ることがあります。価格・在庫は購入前に販売元でご確認ください。</span>
+-              </p>
++              {/* 審査1: PR表記は最初の購入ボタンより上の PrNotice 1か所にまとめる。 */}
++              <p className="text-xs leading-relaxed text-foreground/70">価格・在庫は購入前に販売元でご確認ください。</p>
+             </div>
+ 
+             {showInlineAlert && (
+diff --git a/frontend/app/ranking/page.tsx b/frontend/app/ranking/page.tsx
+index 8564a9d..b62e772 100644
+--- a/frontend/app/ranking/page.tsx
++++ b/frontend/app/ranking/page.tsx
+@@ -63,7 +63,7 @@ function FeaturedRankCard({ product }: { product: Product }) {
+       <div className="flex flex-col justify-center gap-4">
+         <div className="flex items-center gap-2">
+           <span className="rounded-full bg-brand px-3 py-1 text-[10px] font-semibold uppercase tracking-widest text-on-brand">
+-            No.1
++            スコア1位
+           </span>
+           {badge && (
+             <span
+@@ -174,7 +174,7 @@ export default async function RankingPage({
+         eyebrow="買い時ランキング"
+         tone="buy"
+         title="買い時ランキング"
+-        description="今、最も買い時なゴルフ用品をカテゴリ別にランキング表示しています。"
++        description="PAR.の買い時スコア（当サイトの価格記録などから算出）が高い順に、カテゴリ別で表示しています。"
+         collageImages={ranked.map((p) => p.image_url)}
+         motif="flag"
+       />
+diff --git a/frontend/components/ConsumablesCorner.tsx b/frontend/components/ConsumablesCorner.tsx
+index 9d71a55..eb1c237 100644
+--- a/frontend/components/ConsumablesCorner.tsx
++++ b/frontend/components/ConsumablesCorner.tsx
+@@ -68,6 +68,7 @@ function PickCard({ pick, placement }: { pick: ConsumablePick; placement: string
+         {pick.discount_badge && (
+           <span className="absolute left-3 top-3 rounded-full bg-sale px-3 py-1.5 font-num text-sm font-bold tracking-tight text-white shadow-[0_8px_20px_-10px_rgba(194,65,45,0.9)]">
+             {pick.discount_badge}
++            {pick.reference_label && <span className="block text-[10px] font-medium">{pick.reference_label}比</span>}
+           </span>
+         )}
+       </div>
+diff --git a/frontend/components/StickyBuyBar.tsx b/frontend/components/StickyBuyBar.tsx
+index 154f005..4c7c7cc 100644
+--- a/frontend/components/StickyBuyBar.tsx
++++ b/frontend/components/StickyBuyBar.tsx
+@@ -81,8 +81,8 @@ export default function StickyBuyBar({
+           <p className="truncate text-[11px] font-semibold text-brand">
+             {isLowest
+               ? pricePoint
+-                ? `${shortLabel}が最安（${pricePoint.split(" ")[0]}時点）`
+-                : `${shortLabel}が最安（当サイト取得の価格）`
++                ? `楽天・Yahoo!の比較で最安（${pricePoint.split(" ")[0]}時点）`
++                : "楽天・Yahoo!の取得価格の比較で最安"
+               : `${shopLabel}の価格・在庫`}
+           </p>
+         </div>
+diff --git a/frontend/components/StoreComparisonTable.tsx b/frontend/components/StoreComparisonTable.tsx
+index 9673300..0db0e65 100644
+--- a/frontend/components/StoreComparisonTable.tsx
++++ b/frontend/components/StoreComparisonTable.tsx
+@@ -34,7 +34,6 @@ export default function StoreComparisonTable({
+   // STEP74: only shops whose price is fresh count as "compared daily".
+   const pricedCount = rows.filter((row) => row.kind === "price" && row.price !== null && !row.stale).length;
+   const lowestRow = rows.find((row) => row.isLowest) ?? null;
+-  const hasSponsoredRow = rows.some((row) => row.sponsored);
+ 
+   const track = (row: ShopRow, placement: string) => ({
+     event: "cta_click",
+@@ -173,15 +172,9 @@ export default function StoreComparisonTable({
+         ))}
+       </ul>
+ 
+-      {/* 2026-10-30: PR stays visible; how the prices were collected is one tap away. */}
++      {/* 審査1: PR表記はページ上部の PrNotice にまとめた。価格の取り方は1タップ先。 */}
+       <div className="border-t border-border px-6 py-4 text-xs leading-relaxed text-foreground/70 sm:px-8">
+-        {hasSponsoredRow && (
+-          <p className="flex items-start gap-2">
+-            <span className="shrink-0 rounded border border-foreground/30 px-1.5 py-0.5 text-[10px] font-semibold">PR</span>
+-            <span>広告を含みます。リンク経由の購入で当サイトが紹介料を受け取ることがあります。</span>
+-          </p>
+-        )}
+-        <details className="mt-2">
++        <details>
+           <summary className="cursor-pointer font-medium text-foreground/60">ℹ️ 価格の取り方（タップで開く）</summary>
+           <p className="mt-1.5">
+             価格はPAR.が取得した各ショップの価格です（楽天市場は1日1回、Yahoo!ショッピングは取得できた時点）。取得から3日を過ぎた価格は「◯日前の価格」と表示し、最安の比較には含めません（Amazonは価格未取得のため検索結果へのリンク、ゴルフ5・アルペンは価格未取得のためストアのトップへのリンク）。価格・在庫は変動するため、購入前に販売元サイトでご確認ください。
