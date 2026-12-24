@@ -124,7 +124,7 @@ async function loadProduct(slug: string) {
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
   const { slug } = await params;
   const product = await loadProduct(slug);
-  if (!product || !product.affiliate_url) return {};
+  if (!product) return {};
 
   const siteUrl = SITE_URL;
   const url = `${siteUrl}/products/${product.slug}`;
@@ -156,10 +156,7 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
 export default async function ProductPage({ params }: { params: Promise<Params> }) {
   const { slug } = await params;
   const product = await loadProduct(slug);
-  // 2026-12-24 (営業): every product the site lists has a Rakuten affiliate
-  // link. The few without one (sample rows and early hand-entered items) show a price with no source
-  // and no rewarded button for that item, so they are not served.
-  if (!product || !product.affiliate_url) notFound();
+  if (!product) notFound();
 
   const hasReliableTrend = product.buy_score !== "insufficient_data" && product.history_span_days >= THIN_DATA_DAYS;
   const fallbackScore = hasReliableTrend
