@@ -128,7 +128,7 @@ export default async function BrandPage({ params }: { params: Promise<Params> })
         {priceStats && priceStats.reliable_count > 0 && priceStats.biggest_decline && (
           <div className="mt-8 rounded-2xl border border-border bg-background p-5">
             <span className="text-xs font-medium uppercase tracking-widest text-foreground/40">
-              一番お得なモデル
+              30日平均比の下がり幅が最も大きいモデル
             </span>
             <p className="mt-1.5 font-display text-lg font-semibold leading-snug text-foreground">
               <Link href={`/products/${priceStats.biggest_decline.product_slug}`} className="hover:text-brand">

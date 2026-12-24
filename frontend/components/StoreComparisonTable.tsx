@@ -28,7 +28,7 @@ export default function StoreComparisonTable({
   product: Product;
   lastUpdatedAt: string | null;
 }) {
-  const { rows, lowest, savings } = buildShopBoard(product, lastUpdatedAt);
+  const { rows, lowest, savings, tie } = buildShopBoard(product, lastUpdatedAt);
   if (rows.length === 0) return null;
 
   // STEP74: only shops whose price is fresh count as "compared daily".
@@ -76,7 +76,7 @@ export default function StoreComparisonTable({
               <div>
                 <span className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-brand">
                   <span className="live-dot" aria-hidden="true" />
-                  比較した中で価格が低いショップ
+                  {tie ? "楽天市場とYahoo!ショッピングは同じ価格" : "比較した中で価格が低いショップ"}
                 </span>
                 <div className="mt-1 flex flex-wrap items-baseline gap-x-3">
                   <span className="font-display text-lg font-semibold text-foreground">{lowestRow.label}</span>
@@ -121,8 +121,10 @@ export default function StoreComparisonTable({
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-semibold text-foreground">{row.label}</span>
-                  {row.isLowest && (
-                    <span className="rounded-full bg-brand px-2 py-0.5 text-[10px] font-bold text-on-brand">価格が低い</span>
+                  {(tie ? row.kind === "price" && !row.stale && row.price === lowest?.price : row.isLowest) && (
+                    <span className="rounded-full bg-brand px-2 py-0.5 text-[10px] font-bold text-on-brand">
+                      {tie ? "同じ価格" : "価格が低い"}
+                    </span>
                   )}
                 </div>
                 <span className="text-xs text-foreground/65">

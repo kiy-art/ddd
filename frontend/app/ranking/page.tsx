@@ -63,7 +63,7 @@ function FeaturedRankCard({ product }: { product: Product }) {
       <div className="flex flex-col justify-center gap-4">
         <div className="flex items-center gap-2">
           <span className="rounded-full bg-brand px-3 py-1 text-[10px] font-semibold uppercase tracking-widest text-on-brand">
-            No.1
+            スコア1位
           </span>
           {badge && (
             <span
@@ -174,7 +174,7 @@ export default async function RankingPage({
         eyebrow="買い時ランキング"
         tone="buy"
         title="買い時ランキング"
-        description="今、最も買い時なゴルフ用品をカテゴリ別にランキング表示しています。"
+        description="PAR.の買い時スコア（当サイトの価格記録などから算出）が高い順に、カテゴリ別で表示しています。"
         collageImages={ranked.map((p) => p.image_url)}
         motif="flag"
       />

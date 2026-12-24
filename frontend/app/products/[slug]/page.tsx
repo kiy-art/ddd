@@ -124,7 +124,7 @@ async function loadProduct(slug: string) {
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
   const { slug } = await params;
   const product = await loadProduct(slug);
-  if (!product) return {};
+  if (!product || !product.affiliate_url) return {};
 
   const siteUrl = SITE_URL;
   const url = `${siteUrl}/products/${product.slug}`;
@@ -156,7 +156,10 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
 export default async function ProductPage({ params }: { params: Promise<Params> }) {
   const { slug } = await params;
   const product = await loadProduct(slug);
-  if (!product) notFound();
+  // 2026-12-24 (営業): every product the site lists has a Rakuten affiliate
+  // link. The few without one (sample rows and early hand-entered items) show a price with no source
+  // and no rewarded button for that item, so they are not served.
+  if (!product || !product.affiliate_url) notFound();
 
   const hasReliableTrend = product.buy_score !== "insufficient_data" && product.history_span_days >= THIN_DATA_DAYS;
   const fallbackScore = hasReliableTrend
@@ -402,14 +405,15 @@ export default async function ProductPage({ params }: { params: Promise<Params> 
                     : null
               )}
               price={displayPrice}
-              priceNote={`${comparedOffers ? `${shopOffers.length}店舗の最安${lowestOffer ? `（${lowestOffer.label}）` : ""}` : "現在価格"}${product.category === "iron" ? "・5〜6本セット" : ""}`}
+              priceNote={`${comparedOffers ? shopBoard.tie ? "楽天・Yahoo!で同じ価格" : `楽天・Yahoo!の2店で最安${lowestOffer ? `（${lowestOffer.label}）` : ""}` : "現在価格"}${product.category === "iron" ? "・5〜6本セット" : ""}`}
               chips={[
                 ...(hasReliableTrend && product.price_change_percent !== null && product.price_change_percent !== 0
                   ? [{ text: `30日平均より${product.price_change_percent > 0 ? "+" : ""}${product.price_change_percent}%`, good: product.price_change_percent < 0 }]
                   : []),
                 ...(msrpPct !== null ? [{ text: `定価より${msrpPct > 0 ? "+" : ""}${msrpPct}%`, good: msrpPct < 0 }] : []),
-                ...(product.lowest_price !== null && product.current_price !== null && product.current_price <= product.lowest_price
-                  ? [{ text: "過去最安", good: true }]
+                ...(product.lowest_price !== null && product.current_price !== null && product.current_price <= product.lowest_price &&
+                  product.average_price !== null && product.current_price < product.average_price
+                  ? [{ text: "当サイトの記録で最安", good: true }]
                   : []),
               ]}
               caution={needsPriceCaution}
@@ -458,7 +462,7 @@ export default async function ProductPage({ params }: { params: Promise<Params> 
               <div className="flex items-baseline justify-between gap-3">
                 <span className="text-xs text-foreground/45">
                   {comparedOffers && lowestOffer
-                    ? `現在の最安値（${lowestOffer.label}${lowestAt ? `・${lowestAt}時点` : "・当サイト取得の価格"}）`
+                    ? `${shopBoard.tie ? "楽天・Yahoo!で同じ価格" : "楽天・Yahoo!の2店で最安"}（${lowestOffer.label}${lowestAt ? `・${lowestAt}時点` : "・当サイト取得の価格"}）`
                     : !lowestOffer && primaryShop?.stale
                       ? `最後に取得した価格（${primaryShop.ageDays ?? "?"}日前）`
                       : "現在価格"}
@@ -492,7 +496,9 @@ export default async function ProductPage({ params }: { params: Promise<Params> 
                   <span className="flex min-w-0 flex-col items-center leading-snug">
                     <span>{primaryShop.isLowest && comparedOffers ? `${primaryShop.label}で見る` : `${primaryShop.label}で価格を見る`}</span>
                     {primaryShop.isLowest && comparedOffers && (
-                      <span className="text-[11px] font-medium">（比較中の最安）</span>
+                      <span className="text-[11px] font-medium">
+                        {shopBoard.tie ? "（楽天・Yahoo!同額）" : "（楽天・Yahoo!中の最安）"}
+                      </span>
                     )}
                   </span>
                   <CtaArrow />
@@ -811,6 +817,7 @@ export default async function ProductPage({ params }: { params: Promise<Params> 
           shopLabel={stickyShop.label}
           price={stickyPrice !== null ? yen(stickyPrice) : null}
           isLowest={stickyShop.isLowest}
+          tie={shopBoard.tie}
           pricePoint={stickyShop.isLowest ? lowestAt : null}
           sponsored={stickyShop.sponsored}
           productName={product.name}

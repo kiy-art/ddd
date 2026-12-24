@@ -108,12 +108,16 @@ export type ShopBoard = {
   lowest: ShopOffer | null;
   // How much more the other priced shop(s) charge, at most.
   savings: number | null;
+  // The two fresh prices are equal - no shop may be presented as cheaper.
+  tie: boolean;
 };
 
 export function buildShopBoard(product: Product, rakutenUpdatedAt: string | null): ShopBoard {
   const offers = getShopOffers(product, rakutenUpdatedAt);
   const lowest = offers.length >= 2 ? getLowestOffer(offers) : null;
   const savings = lowest ? Math.max(...offers.map((o) => o.price)) - lowest.price : null;
+
+  const tie = lowest !== null && offers[0].price === offers[1].price;
 
   const priced: ShopRow[] = [];
   const links: ShopRow[] = [];
@@ -237,7 +241,7 @@ export function buildShopBoard(product: Product, rakutenUpdatedAt: string | null
   const stale = priced
     .filter((row) => row.stale)
     .sort((a, b) => (b.updatedAt ? parseUtc(b.updatedAt) : 0) - (a.updatedAt ? parseUtc(a.updatedAt) : 0));
-  return { rows: [...fresh, ...stale, ...links], lowest, savings };
+  return { rows: [...fresh, ...stale, ...links], lowest, savings, tie };
 }
 
 // "3日前の価格" for a stale row; null for a fresh one.

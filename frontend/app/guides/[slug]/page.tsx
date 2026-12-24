@@ -5,7 +5,15 @@ import { notFound } from "next/navigation";
 import FadeIn from "@/components/FadeIn";
 import ProductCard from "@/components/ProductCard";
 import { CATEGORY_LABELS, Product, getCategoryProducts, getProduct, getProducts } from "@/lib/api";
-import { computeDeals, dropLabel, heldThenDropped, spreadByCategory, stableDealCandidates } from "@/lib/deals";
+import {
+  Deal,
+  computeDeals,
+  dropLabel,
+  heldThenDropped,
+  recordedRecently,
+  spreadByCategory,
+  stableDealCandidates,
+} from "@/lib/deals";
 import { GUIDES, Guide, getGuideBySlug } from "@/lib/guides";
 import { SITE_URL } from "@/lib/siteUrl";
 import PrNotice from "@/components/PrNotice";
@@ -14,6 +22,26 @@ import GuideEndShops from "@/components/GuideEndShops";
 export const revalidate = 0;
 
 const DEFAULT_FEATURED_LIMIT = 6;
+const DROPS_LIMIT = 3;
+
+/** Steady-then-dropped products across categories (P-015 selection). */
+async function loadStableDrops(limit: number): Promise<Deal[]> {
+  const candidates = stableDealCandidates(await getProducts({ limit: 300 }));
+  const checked = await Promise.all(
+    candidates.map(async (deal) => {
+      try {
+        const { price_history } = await getProduct(deal.product.slug);
+        return recordedRecently(price_history) && heldThenDropped(price_history) ? deal : null;
+      } catch {
+        return null;
+      }
+    })
+  );
+  return spreadByCategory(
+    checked.filter((d): d is Deal => d !== null),
+    limit
+  );
+}
 
 async function loadFeaturedProducts(
   featured: Guide["featured"]
@@ -53,21 +81,7 @@ async function loadFeaturedProducts(
       if (featured.category) {
         deals = computeDeals(await getCategoryProducts(featured.category)).slice(0, limit);
       } else {
-        const candidates = stableDealCandidates(await getProducts({ limit: 300 }));
-        const checked = await Promise.all(
-          candidates.map(async (deal) => {
-            try {
-              const detail = await getProduct(deal.product.slug);
-              return heldThenDropped(detail.price_history) ? deal : null;
-            } catch {
-              return null;
-            }
-          })
-        );
-        deals = spreadByCategory(
-          checked.filter((d): d is NonNullable<typeof d> => d !== null),
-          limit
-        );
+        deals = await loadStableDrops(limit);
       }
       return deals.map((deal) => ({ product: deal.product, caption: dropLabel(deal) }));
     }
@@ -106,7 +120,11 @@ export default async function GuidePage({ params }: { params: Promise<Params> })
   const guide = await getGuideBySlug(slug);
   if (!guide) notFound();
 
-  const featuredProducts = await loadFeaturedProducts(guide.featured);
+  const [featuredProducts, drops] = await Promise.all([
+    loadFeaturedProducts(guide.featured),
+    // A failed fetch only hides this extra block; the rest of the page stays.
+    guide.featured?.dropsHeading ? loadStableDrops(DROPS_LIMIT).catch(() => []) : Promise.resolve([]),
+  ]);
 
   const siteUrl = SITE_URL;
   const url = `${siteUrl}/guides/${guide.slug}`;
@@ -153,6 +171,24 @@ export default async function GuidePage({ params }: { params: Promise<Params> })
           </span>
         )}
       </div>
+
+      {guide.featured?.dropsHeading && drops.length > 0 && (
+        <div className="mt-10">
+          <h2 className="font-display text-xl font-semibold text-foreground">{guide.featured.dropsHeading}</h2>
+          <p className="mt-3 text-xs text-foreground/60">
+            PAR.が記録した前回の価格との比較です。今後の値下がりや、ほかの店舗より安いことを保証するものではありません。出品の仕様や数量の違いによる差の場合もあります。購入前に販売ページで型番をご確認ください。
+          </p>
+          <PrNotice className="mt-6" />
+          <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2">
+            {drops.map((deal) => (
+              <div key={deal.product.id} className="flex flex-col gap-2">
+                <span className="px-1 text-xs font-semibold text-brand dark:text-brand-light">{dropLabel(deal)}</span>
+                <ProductCard product={deal.product} listSource={`guide:${guide.slug}:drops`} placement="guide_card" />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {guide.featured && (
         <div className="mt-10">

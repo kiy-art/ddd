@@ -54,6 +54,19 @@ export const STABLE_LOOKBACK_DAYS = 30;
 export const STABLE_MAX_PER_CATEGORY = 2;
 /** How many candidates get a history check (one detail request each). */
 export const STABLE_MAX_CANDIDATES = 12;
+/** The latest record must be this new: a product whose price has not been
+ * fetched for weeks would otherwise stay listed with an old drop (2026-12-24:
+ * an iron set last recorded on 11/28). */
+export const STABLE_MAX_AGE_DAYS = 3;
+
+/** True when the newest record is within STABLE_MAX_AGE_DAYS of `now`.
+ * recorded_at is naive UTC (no timezone suffix). */
+export function recordedRecently(history: PriceHistoryItem[], now: number = Date.now()): boolean {
+  return history.some((x) => {
+    const at = new Date(/Z$|[+-]\d{2}:\d{2}$/.test(x.recorded_at) ? x.recorded_at : `${x.recorded_at}Z`);
+    return now - at.getTime() <= STABLE_MAX_AGE_DAYS * 86400000;
+  });
+}
 
 /** Candidates for the guide slot (no history yet): a 3-25% drop vs the previous
  * record, largest first, one per product name so the same model listed twice
