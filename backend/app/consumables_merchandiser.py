@@ -215,7 +215,7 @@ def _candidates(db: Session, season: str, now: datetime.datetime, exclude_produc
     for product in balls:
         if product.id == exclude_product_id:
             continue
-        history = [(h.price, h.recorded_at) for h in product.price_history]
+        history = [(h.price, h.recorded_at) for h in product.price_history if not models.is_sample_price(h)]
         last_recorded = max((t for _, t in history), default=None)
         if last_recorded is None or last_recorded < fresh_cutoff:
             continue

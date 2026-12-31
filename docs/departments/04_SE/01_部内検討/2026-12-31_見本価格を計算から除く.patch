@@ -1,0 +1,114 @@
+--- a/backend/app/models.py
++++ b/backend/app/models.py
+@@ -169,6 +169,22 @@
+     )
+ 
+ 
++# 2026-12-31 (SE): data/sample_products.csv was imported three times on
++# 2026-09-20 (UTC 17:27-17:30) for product ids 1-6. Those are sample prices,
++# not prices seen at a shop, so they are left out of lowest/average prices and
++# the graph. The rows stay in the database.
++SAMPLE_PRICE_WINDOW = (
++    datetime.datetime(2026, 9, 20, 17, 27),
++    datetime.datetime(2026, 9, 20, 17, 30),
++)
++SAMPLE_PRODUCT_IDS = range(1, 7)
++
++
++def is_sample_price(row) -> bool:
++    start, end = SAMPLE_PRICE_WINDOW
++    return row.product_id in SAMPLE_PRODUCT_IDS and start <= row.recorded_at < end
++
++
+ class PriceHistory(Base):
+     __tablename__ = "price_history"
+ 
+--- a/backend/app/crud.py
++++ b/backend/app/crud.py
+@@ -271,9 +271,7 @@
+     db.add(history_row)
+     db.commit()
+ 
+-    history = db.execute(
+-        select(models.PriceHistory).where(models.PriceHistory.product_id == product.id)
+-    ).scalars().all()
++    history = get_price_history(db, product.id)
+     pairs = [(h.price, h.recorded_at) for h in history]
+ 
+     result = analysis.analyze_prices(price, pairs, now=recorded_at, msrp=product.msrp)
+@@ -312,7 +310,7 @@
+         .where(models.PriceHistory.product_id == product_id)
+         .order_by(models.PriceHistory.recorded_at.asc())
+     )
+-    return list(db.execute(query).scalars().all())
++    return [h for h in db.execute(query).scalars().all() if not models.is_sample_price(h)]
+ 
+ 
+ def delete_price(db: Session, price_history_id: int) -> int | None:
+--- a/backend/app/schemas.py
++++ b/backend/app/schemas.py
+@@ -4,7 +4,14 @@
+ 
+ EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+ 
+-from app.models import AFFILIATE_SHOPS, BUY_SCORES, CATEGORIES, PERFORMANCE_TYPES, SKILL_LEVELS
++from app.models import (
++    AFFILIATE_SHOPS,
++    BUY_SCORES,
++    CATEGORIES,
++    PERFORMANCE_TYPES,
++    SKILL_LEVELS,
++    is_sample_price,
++)
+ 
+ 
+ class PriceHistoryOut(BaseModel):
+@@ -104,6 +111,11 @@
+ class ProductDetailOut(ProductOut):
+     price_history: list[PriceHistoryOut] = []
+ 
++    @field_validator("price_history", mode="before")
++    @classmethod
++    def _drop_sample_prices(cls, rows):
++        return [r for r in rows if not (hasattr(r, "product_id") and is_sample_price(r))]
++
+ 
+ class PriceCreate(BaseModel):
+     price: int
+--- a/backend/app/consumables_merchandiser.py
++++ b/backend/app/consumables_merchandiser.py
+@@ -215,7 +215,7 @@
+     for product in balls:
+         if product.id == exclude_product_id:
+             continue
+-        history = [(h.price, h.recorded_at) for h in product.price_history]
++        history = [(h.price, h.recorded_at) for h in product.price_history if not models.is_sample_price(h)]
+         last_recorded = max((t for _, t in history), default=None)
+         if last_recorded is None or last_recorded < fresh_cutoff:
+             continue
+diff --git a/backend/tests/test_sample_prices.py b/backend/tests/test_sample_prices.py
+new file mode 100644
+--- /dev/null
++++ b/backend/tests/test_sample_prices.py
+@@ -0,0 +1,21 @@
++import datetime
++
++from app import crud, models, schemas
++
++SAMPLE_AT = datetime.datetime(2026, 9, 20, 17, 28)
++REAL_AT = datetime.datetime(2026, 9, 21, 1, 0)
++
++
++def test_sample_prices_are_kept_but_not_counted(db_session):
++    product = models.Product(name="sample", brand="x", category="ball", slug="sample")
++    db_session.add(product)
++    db_session.commit()
++
++    crud.add_price(db_session, product, 5980, recorded_at=SAMPLE_AT)
++    crud.add_price(db_session, product, 7300, recorded_at=REAL_AT)
++
++    assert product.lowest_price == 7300
++    assert [h.price for h in crud.get_price_history(db_session, product.id)] == [7300]
++    db_session.refresh(product)
++    assert [h.price for h in schemas.ProductDetailOut.model_validate(product).price_history] == [7300]
++    assert db_session.query(models.PriceHistory).count() == 2

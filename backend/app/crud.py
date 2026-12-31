@@ -271,9 +271,7 @@ def add_price(
     db.add(history_row)
     db.commit()
 
-    history = db.execute(
-        select(models.PriceHistory).where(models.PriceHistory.product_id == product.id)
-    ).scalars().all()
+    history = get_price_history(db, product.id)
     pairs = [(h.price, h.recorded_at) for h in history]
 
     result = analysis.analyze_prices(price, pairs, now=recorded_at, msrp=product.msrp)
@@ -312,7 +310,7 @@ def get_price_history(db: Session, product_id: int) -> list[models.PriceHistory]
         .where(models.PriceHistory.product_id == product_id)
         .order_by(models.PriceHistory.recorded_at.asc())
     )
-    return list(db.execute(query).scalars().all())
+    return [h for h in db.execute(query).scalars().all() if not models.is_sample_price(h)]
 
 
 def delete_price(db: Session, price_history_id: int) -> int | None:
