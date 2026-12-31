@@ -53,7 +53,17 @@ export default function TrackedCta({
   };
 
   return (
-    <a href={href} target={target} rel={rel} className={className} onClick={handleClick}>
+    <a
+      href={href}
+      target={target}
+      rel={rel}
+      className={className}
+      onClick={handleClick}
+      // A middle click opens the link in a new tab without firing onClick.
+      onAuxClick={(e) => {
+        if (e.button === 1) handleClick();
+      }}
+    >
       {children}
     </a>
   );

@@ -27,6 +27,17 @@ export default function CompareStrip({ products, currentId }: { products: Produc
         </div>
       );
     }
+    // Shared by click and middle click (which does not fire onClick).
+    const trackAmazon = () => {
+      trackEvent("cta_click", {
+        product_id: p.id,
+        product_slug: p.slug,
+        product_name: p.name,
+        cta_type: "affiliate_search",
+        list_source: "compare_strip",
+      });
+      trackAffiliateClick({ productId: p.id, category: p.category, shop: "amazon", placement: "compare_strip" });
+    };
     nodes.push(
       // A plain <div>, not a Link: the Amazon anchor below needs to sit
       // alongside the card's own navigation link, not nested inside it (an
@@ -92,15 +103,9 @@ export default function CompareStrip({ products, currentId }: { products: Produc
           href={getAmazonSearchUrl(p.name)}
           target="_blank"
           rel="noopener noreferrer sponsored"
-          onClick={() => {
-            trackEvent("cta_click", {
-              product_id: p.id,
-              product_slug: p.slug,
-              product_name: p.name,
-              cta_type: "affiliate_search",
-              list_source: "compare_strip",
-            });
-            trackAffiliateClick({ productId: p.id, category: p.category, shop: "amazon", placement: "compare_strip" });
+          onClick={trackAmazon}
+          onAuxClick={(e) => {
+            if (e.button === 1) trackAmazon();
           }}
           className="mt-1 inline-flex w-fit items-center gap-1 rounded-full border border-border px-2 py-1 text-[10px] font-semibold text-foreground/60 transition-colors hover:border-brand/40 hover:text-brand"
         >

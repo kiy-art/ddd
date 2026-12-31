@@ -4,7 +4,14 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 
-from app.models import AFFILIATE_SHOPS, BUY_SCORES, CATEGORIES, PERFORMANCE_TYPES, SKILL_LEVELS
+from app.models import (
+    AFFILIATE_SHOPS,
+    BUY_SCORES,
+    CATEGORIES,
+    PERFORMANCE_TYPES,
+    SKILL_LEVELS,
+    is_sample_price,
+)
 
 
 class PriceHistoryOut(BaseModel):
@@ -103,6 +110,11 @@ class ProductOut(ProductBase):
 
 class ProductDetailOut(ProductOut):
     price_history: list[PriceHistoryOut] = []
+
+    @field_validator("price_history", mode="before")
+    @classmethod
+    def _drop_sample_prices(cls, rows):
+        return [r for r in rows if not (hasattr(r, "product_id") and is_sample_price(r))]
 
 
 class PriceCreate(BaseModel):

@@ -169,6 +169,22 @@ class Product(Base):
     )
 
 
+# 2026-12-31 (SE): data/sample_products.csv was imported three times on
+# 2026-09-20 (UTC 17:27-17:30) for product ids 1-6. Those are sample prices,
+# not prices seen at a shop, so they are left out of lowest/average prices and
+# the graph. The rows stay in the database.
+SAMPLE_PRICE_WINDOW = (
+    datetime.datetime(2026, 9, 20, 17, 27),
+    datetime.datetime(2026, 9, 20, 17, 30),
+)
+SAMPLE_PRODUCT_IDS = range(1, 7)
+
+
+def is_sample_price(row) -> bool:
+    start, end = SAMPLE_PRICE_WINDOW
+    return row.product_id in SAMPLE_PRODUCT_IDS and start <= row.recorded_at < end
+
+
 class PriceHistory(Base):
     __tablename__ = "price_history"
 
